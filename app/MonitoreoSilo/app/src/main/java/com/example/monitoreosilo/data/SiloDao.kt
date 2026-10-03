@@ -1,0 +1,31 @@
+package com.example.monitoreosilo.data
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Update
+import com.example.monitoreosilo.model.Silo
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface SiloDao {
+
+    // RF4: listado de silos con su estado, para que el supervisor detecte problemas rápido
+    @Query("SELECT * FROM silos WHERE idGranja = :idGranja ORDER BY codigo ASC")
+    fun obtenerSilosPorGranja(idGranja: Long): Flow<List<Silo>>
+
+    // RF1: consultar el nivel actual de un silo específico
+    @Query("SELECT * FROM silos WHERE id = :siloId")
+    fun obtenerSiloPorId(siloId: Long): Flow<Silo?>
+
+    // Para detectar niveles críticos y disparar notificaciones (RF5)
+    @Query("SELECT * FROM silos WHERE estadoSilo = 'CRITICO'")
+    fun obtenerSilosCriticos(): Flow<List<Silo>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertarSilos(silos: List<Silo>)
+
+    @Update
+    suspend fun actualizarSilo(silo: Silo)
+}
