@@ -1,0 +1,10 @@
+package com.example.monitoreosilo.network
+
+data class MovimientoDto(
+    val id: Long,
+    val idSilo: Long,
+    val tipoMovimiento: String,
+    val cantidad: Double,
+    val fecha: String,
+    val idUsuario: Long
+)
