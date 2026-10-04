@@ -11,6 +11,9 @@ class SiloRepository(
     private val siloDao: SiloDao,
     private val apiService: SiloApiService
 ) {
+    fun obtenerSiloPorId(siloId: Long): Flow<Silo?> {
+        return siloDao.obtenerSiloPorId(siloId)
+    }
 
     fun obtenerSilosPorGranja(idGranja: Long): Flow<List<Silo>> {
         return siloDao.obtenerSilosPorGranja(idGranja)

@@ -13,6 +13,6 @@ interface MovimientoDao {
     @Query("SELECT * FROM movimientos WHERE idSilo = :siloId ORDER BY fecha DESC")
     fun obtenerMovimientosPorSilo(siloId: Long): Flow<List<Movimiento>>
 
-    @Insert
+    @Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE)
     suspend fun insertarMovimiento(movimiento: Movimiento): Long
 }

@@ -25,4 +25,25 @@ class MovimientoRepository(
             false
         }
     }
+
+    suspend fun sincronizarMovimientos(idSilo: Long) {
+        try {
+            val response = apiService.obtenerMovimientosPorSilo(idSilo)
+            if (response.isSuccessful) {
+                val movimientos = response.body()?.map { dto ->
+                    Movimiento(
+                        id = dto.id,
+                        idSilo = dto.idSilo,
+                        tipoMovimiento = com.example.monitoreosilo.model.TipoMovimiento.valueOf(dto.tipoMovimiento),
+                        cantidad = dto.cantidad,
+                        fecha = java.time.LocalDateTime.parse(dto.fecha),
+                        idUsuario = dto.idUsuario
+                    )
+                } ?: emptyList()
+                movimientos.forEach { movimientoDao.insertarMovimiento(it) }
+            }
+        } catch (e: Exception) {
+            // sin conexión: se mantiene lo que ya hay en Room
+        }
+    }
 }

@@ -16,9 +16,14 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.monitoreosilo.model.RolUsuario
 import com.example.monitoreosilo.ui.screen.LoginScreen
+import com.example.monitoreosilo.ui.screen.SilosScreen
 import com.example.monitoreosilo.ui.viewmodel.AppViewModelFactory
 import com.example.monitoreosilo.ui.viewmodel.SesionViewModel
-
+import com.example.monitoreosilo.ui.viewmodel.SiloListViewModel
+import androidx.navigation.NavType
+import androidx.navigation.navArgument
+import com.example.monitoreosilo.ui.screen.SiloDetailScreen
+import com.example.monitoreosilo.ui.viewmodel.SiloDetailViewModel
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppNavigation() {
@@ -109,7 +114,31 @@ fun AppNavigation() {
             }
 
             composable(AppRoutes.SILOS) {
-                PantallaEnConstruccion("Lista de Silos")
+                val siloViewModel: SiloListViewModel = viewModel(factory = factory)
+                usuarioActual?.let { usuario ->
+                    SilosScreen(
+                        viewModel = siloViewModel,
+                        idGranja = usuario.idGranja,
+                        onSiloClick = { idSilo ->
+                            navController.navigate(AppRoutes.siloDetalle(idSilo))
+                        }
+                    )
+                }
+            }
+
+            composable(
+                route = AppRoutes.SILO_DETALLE,
+                arguments = listOf(navArgument("idSilo") { type = NavType.LongType })
+            ) { backStackEntry ->
+                val idSilo = backStackEntry.arguments?.getLong("idSilo") ?: 0L
+                val detailViewModel: SiloDetailViewModel = viewModel(factory = factory)
+                SiloDetailScreen(
+                    viewModel = detailViewModel,
+                    idSilo = idSilo,
+                    onRegistrarMovimiento = {
+                        navController.navigate(AppRoutes.registrarMovimiento(idSilo))
+                    }
+                )
             }
 
             composable(AppRoutes.ALERTAS) {

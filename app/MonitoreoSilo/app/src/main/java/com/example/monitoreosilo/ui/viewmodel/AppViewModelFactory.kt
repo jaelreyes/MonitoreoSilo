@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import com.example.monitoreosilo.data.AppDatabase
 import com.example.monitoreosilo.network.RetrofitClient
+import com.example.monitoreosilo.repository.MovimientoRepository
+import com.example.monitoreosilo.repository.SiloRepository
 
 class AppViewModelFactory(context: Context) : ViewModelProvider.Factory {
 
@@ -16,7 +18,16 @@ class AppViewModelFactory(context: Context) : ViewModelProvider.Factory {
             modelClass.isAssignableFrom(SesionViewModel::class.java) -> {
                 SesionViewModel(database.usuarioDao(), apiService) as T
             }
-            // Acá iremos agregando el resto de ViewModels a medida que los creemos
+            modelClass.isAssignableFrom(SiloListViewModel::class.java) -> {
+                val siloRepository = SiloRepository(database.siloDao(), apiService)
+                SiloListViewModel(siloRepository) as T
+            }
+            modelClass.isAssignableFrom(SiloDetailViewModel::class.java) -> {
+                val siloRepository = SiloRepository(database.siloDao(), apiService)
+                val movimientoRepository =
+                    MovimientoRepository(database.movimientoDao(), apiService)
+                SiloDetailViewModel(siloRepository, movimientoRepository) as T
+            }
             else -> throw IllegalArgumentException("ViewModel desconocido: ${modelClass.name}")
         }
     }
