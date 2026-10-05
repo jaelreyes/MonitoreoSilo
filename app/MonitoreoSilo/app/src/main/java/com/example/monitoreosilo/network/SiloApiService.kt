@@ -9,6 +9,9 @@ import retrofit2.http.Path
 
 interface SiloApiService {
 
+    @POST("auth/login")
+    suspend fun login(@Body request: LoginRequest): Response<UsuarioDto>
+
     // Granjas
     @GET("granjas")
     suspend fun obtenerGranjas(): Response<List<GranjaDto>>

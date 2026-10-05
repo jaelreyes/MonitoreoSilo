@@ -24,6 +24,8 @@ import androidx.navigation.NavType
 import androidx.navigation.navArgument
 import com.example.monitoreosilo.ui.screen.SiloDetailScreen
 import com.example.monitoreosilo.ui.viewmodel.SiloDetailViewModel
+import com.example.monitoreosilo.ui.screen.RegistrarMovimientoScreen
+import com.example.monitoreosilo.ui.viewmodel.MovimientoViewModel
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppNavigation() {
@@ -139,6 +141,24 @@ fun AppNavigation() {
                         navController.navigate(AppRoutes.registrarMovimiento(idSilo))
                     }
                 )
+            }
+
+            composable(
+                route = AppRoutes.REGISTRAR_MOVIMIENTO,
+                arguments = listOf(navArgument("idSilo") { type = NavType.LongType })
+            ) { backStackEntry ->
+                val idSilo = backStackEntry.arguments?.getLong("idSilo") ?: 0L
+                val movimientoViewModel: MovimientoViewModel = viewModel(factory = factory)
+                usuarioActual?.let { usuario ->
+                    RegistrarMovimientoScreen(
+                        viewModel = movimientoViewModel,
+                        idSilo = idSilo,
+                        idUsuario = usuario.id,
+                        onMovimientoRegistrado = {
+                            navController.popBackStack() // vuelve automático al Detalle de Silo
+                        }
+                    )
+                }
             }
 
             composable(AppRoutes.ALERTAS) {

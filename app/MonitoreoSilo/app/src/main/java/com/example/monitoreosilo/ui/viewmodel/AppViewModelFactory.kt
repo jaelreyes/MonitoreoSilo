@@ -27,6 +27,11 @@ class AppViewModelFactory(context: Context) : ViewModelProvider.Factory {
                 val movimientoRepository =
                     MovimientoRepository(database.movimientoDao(), apiService)
                 SiloDetailViewModel(siloRepository, movimientoRepository) as T
+
+            }
+            modelClass.isAssignableFrom(MovimientoViewModel::class.java) -> {
+                val movimientoRepository = MovimientoRepository(database.movimientoDao(), apiService)
+                MovimientoViewModel(movimientoRepository) as T
             }
             else -> throw IllegalArgumentException("ViewModel desconocido: ${modelClass.name}")
         }

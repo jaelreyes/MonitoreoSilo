@@ -5,6 +5,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.monitoreosilo.ui.viewmodel.SesionViewModel
@@ -15,6 +16,7 @@ fun LoginScreen(
     onLoginExitoso: () -> Unit
 ) {
     var rutIngresado by remember { mutableStateOf("") }
+    var passwordIngresada by remember { mutableStateOf("") }
 
     val usuarioActual by viewModel.usuarioActual.collectAsStateWithLifecycle()
     val error by viewModel.errorLogin.collectAsStateWithLifecycle()
@@ -41,7 +43,7 @@ fun LoginScreen(
         Spacer(modifier = Modifier.height(8.dp))
 
         Text(
-            text = "Ingresa tu RUT para continuar",
+            text = "Ingresa tu RUT y contraseña para continuar",
             style = MaterialTheme.typography.bodyMedium
         )
 
@@ -53,6 +55,17 @@ fun LoginScreen(
             label = { Text("RUT") },
             placeholder = { Text("12345678-9") },
             singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        OutlinedTextField(
+            value = passwordIngresada,
+            onValueChange = { passwordIngresada = it },
+            label = { Text("Contraseña") },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
             modifier = Modifier.fillMaxWidth()
         )
 
@@ -68,9 +81,9 @@ fun LoginScreen(
         Spacer(modifier = Modifier.height(16.dp))
 
         Button(
-            onClick = { viewModel.iniciarSesion(rutIngresado) },
+            onClick = { viewModel.iniciarSesion(rutIngresado, passwordIngresada) },
             modifier = Modifier.fillMaxWidth(),
-            enabled = rutIngresado.isNotBlank()
+            enabled = rutIngresado.isNotBlank() && passwordIngresada.isNotBlank()
         ) {
             Text("Ingresar")
         }

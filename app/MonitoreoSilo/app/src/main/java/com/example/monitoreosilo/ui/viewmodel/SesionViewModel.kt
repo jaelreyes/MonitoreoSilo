@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.monitoreosilo.data.UsuarioDao
 import com.example.monitoreosilo.model.Usuario
+import com.example.monitoreosilo.network.LoginRequest
 import com.example.monitoreosilo.network.SiloApiService
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,29 +21,26 @@ class SesionViewModel(
     private val _errorLogin = MutableStateFlow<String?>(null)
     val errorLogin = _errorLogin.asStateFlow()
 
-    fun iniciarSesion(rut: String) {
+    fun iniciarSesion(rut: String, password: String) {
         viewModelScope.launch {
             try {
-                val response = apiService.obtenerUsuarios()
-                if (response.isSuccessful) {
-                    val usuarios = response.body() ?: emptyList()
-                    val rutLimpio = rut.trim()
-                    val encontrado = usuarios.find { it.rut.trim().equals(rutLimpio, ignoreCase = true) }
+                val response = apiService.login(LoginRequest(rut.trim(), password))
 
-                    if (encontrado != null) {
+                if (response.isSuccessful) {
+                    val dto = response.body()
+                    if (dto != null) {
                         _usuarioActual.value = Usuario(
-                            id = encontrado.id,
-                            rut = encontrado.rut,
-                            nombre = encontrado.nombre,
-                            rol = com.example.monitoreosilo.model.RolUsuario.valueOf(encontrado.rol),
-                            idGranja = encontrado.idGranja
+                            id = dto.id,
+                            rut = dto.rut,
+                            nombre = dto.nombre,
+                            rol = com.example.monitoreosilo.model.RolUsuario.valueOf(dto.rol),
+                            idGranja = dto.idGranja
                         )
                         _errorLogin.value = null
-                    } else {
-                        _errorLogin.value = "RUT no encontrado"
                     }
                 } else {
-                    _errorLogin.value = "No se pudo conectar al servidor"
+                    // El backend ya nos dice exactamente qué pasó (401: rut no existe o password incorrecta)
+                    _errorLogin.value = "RUT o contraseña incorrectos"
                 }
             } catch (e: Exception) {
                 _errorLogin.value = "Sin conexión al servidor"
