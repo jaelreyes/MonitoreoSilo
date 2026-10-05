@@ -26,6 +26,9 @@ public class UsuarioController {
 
     @PostMapping
     public Usuario crear(@RequestBody Usuario nuevoUsuario) {
+        if (nuevoUsuario.getPassword() != null) {
+            nuevoUsuario.asignarPassword(nuevoUsuario.getPassword());
+        }
         return usuarioRepository.save(nuevoUsuario);
     }
 
