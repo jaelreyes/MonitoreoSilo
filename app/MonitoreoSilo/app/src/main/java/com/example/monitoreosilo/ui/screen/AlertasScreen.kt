@@ -208,7 +208,7 @@ private fun AlertaCard(
     val titulo = when (alerta.tipo) {
         EstadoSilo.CRITICO -> "Nivel crítico"
         EstadoSilo.ADVERTENCIA -> "Reposición recomendada"
-        EstadoSilo.NORMAL -> "Aviso del silo"
+        EstadoSilo.NORMAL -> "Nivel normal recuperado"
     }
 
     val colorEstado = when (alerta.tipo) {

@@ -53,8 +53,21 @@ class GestorNotificaciones(context: Context) {
                 description = "Avisos de reposición urgente de alimento"
             }
 
+            val canalRecuperacion = NotificationChannel(
+                CANAL_RECUPERACION,
+                "Nivel normal recuperado",
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description =
+                    "Avisos de silos que recuperaron su nivel normal"
+            }
+
             manager.createNotificationChannels(
-                listOf(canalAdvertencias, canalCriticos)
+                listOf(
+                    canalAdvertencias,
+                    canalCriticos,
+                    canalRecuperacion
+                )
             )
         }
     }
@@ -81,7 +94,7 @@ class GestorNotificaciones(context: Context) {
         alerta: Alerta,
         idGranja: Long
     ): Boolean {
-        if (alerta.leida || alerta.tipo == EstadoSilo.NORMAL) {
+        if (alerta.leida) {
             return false
         }
 
@@ -91,10 +104,16 @@ class GestorNotificaciones(context: Context) {
 
         val esCritica = alerta.tipo == EstadoSilo.CRITICO
 
-        val canal = if (esCritica) {
-            CANAL_CRITICOS
-        } else {
-            CANAL_ADVERTENCIAS
+        val canal = when (alerta.tipo) {
+            EstadoSilo.CRITICO -> CANAL_CRITICOS
+            EstadoSilo.ADVERTENCIA -> CANAL_ADVERTENCIAS
+            EstadoSilo.NORMAL -> CANAL_RECUPERACION
+        }
+
+        val titulo = when (alerta.tipo) {
+            EstadoSilo.CRITICO -> "Nivel crítico de alimento"
+            EstadoSilo.ADVERTENCIA -> "Reposición recomendada"
+            EstadoSilo.NORMAL -> "Nivel normal recuperado"
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -102,11 +121,14 @@ class GestorNotificaciones(context: Context) {
                 NotificationManager::class.java
             ) ?: return false
 
-            val importancia = manager
+            val canalNotificacion = manager
                 .getNotificationChannel(canal)
-                ?.importance
+                ?: return false
 
-            if (importancia == NotificationManager.IMPORTANCE_NONE) {
+            if (
+                canalNotificacion.importance ==
+                NotificationManager.IMPORTANCE_NONE
+            ) {
                 return false
             }
         }
@@ -131,6 +153,7 @@ class GestorNotificaciones(context: Context) {
                 putExtra("abrir_alertas", true)
                 putExtra("id_granja_alerta", idGranja)
                 putExtra("id_silo_alerta", alerta.idSilo)
+
                 flags =
                     Intent.FLAG_ACTIVITY_CLEAR_TOP or
                             Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -149,13 +172,7 @@ class GestorNotificaciones(context: Context) {
                 canal
             )
                 .setSmallIcon(R.drawable.ic_notificacion)
-                .setContentTitle(
-                    if (esCritica) {
-                        "Nivel crítico de alimento"
-                    } else {
-                        "Reposición recomendada"
-                    }
-                )
+                .setContentTitle(titulo)
                 .setContentText(alerta.mensaje)
                 .setStyle(
                     NotificationCompat.BigTextStyle()
@@ -184,7 +201,6 @@ class GestorNotificaciones(context: Context) {
                     .apply()
 
                 true
-
             } catch (e: SecurityException) {
                 false
             }
@@ -192,8 +208,14 @@ class GestorNotificaciones(context: Context) {
     }
 
     companion object {
-        private const val CANAL_ADVERTENCIAS = "silos_advertencias"
-        private const val CANAL_CRITICOS = "silos_criticos"
+        private const val CANAL_ADVERTENCIAS =
+            "silos_advertencias"
+
+        private const val CANAL_CRITICOS =
+            "silos_criticos"
+
+        private const val CANAL_RECUPERACION =
+            "silos_recuperacion"
 
         private val bloqueo = Any()
     }

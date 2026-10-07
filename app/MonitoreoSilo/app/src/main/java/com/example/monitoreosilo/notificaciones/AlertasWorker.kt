@@ -114,10 +114,8 @@ class AlertasWorker(
 
                 val silo = silosPorId[alerta.idSilo] ?: continue
 
-                // Evitamos avisar sobre un nivel que ya se recuperó.
                 if (
                     !alerta.leida &&
-                    alerta.tipo != EstadoSilo.NORMAL &&
                     silo.estadoSilo == alerta.tipo
                 ) {
                     gestor.publicar(

@@ -35,7 +35,9 @@ public class MovimientoService {
         if (datos.getIdSilo() == null
                 || datos.getIdUsuario() == null
                 || datos.getTipoMovimiento() == null) {
-            throw error("Debes indicar silo, usuario y tipo de movimiento");
+            throw error(
+                    "Debes indicar silo, usuario y tipo de movimiento"
+            );
         }
 
         Double cantidad = datos.getCantidad();
@@ -43,7 +45,9 @@ public class MovimientoService {
         if (cantidad == null
                 || !Double.isFinite(cantidad)
                 || cantidad <= 0) {
-            throw error("La cantidad debe ser un número mayor a cero");
+            throw error(
+                    "La cantidad debe ser un número mayor a cero"
+            );
         }
 
         if (!usuarioRepository.existsById(datos.getIdUsuario())) {
@@ -68,20 +72,26 @@ public class MovimientoService {
                 || !Double.isFinite(nivelActual)
                 || nivelActual < 0
                 || nivelActual > capacidad) {
-            throw error("El silo tiene una capacidad o nivel inválido");
+            throw error(
+                    "El silo tiene una capacidad o nivel inválido"
+            );
         }
 
         double nuevoNivel;
 
         if (datos.getTipoMovimiento() == TipoMovimiento.CARGA) {
             if (cantidad > capacidad - nivelActual) {
-                throw error("La carga supera la capacidad disponible");
+                throw error(
+                        "La carga supera la capacidad disponible"
+                );
             }
 
             nuevoNivel = nivelActual + cantidad;
         } else {
             if (cantidad > nivelActual) {
-                throw error("No hay suficiente alimento para este movimiento");
+                throw error(
+                        "No hay suficiente alimento para este movimiento"
+                );
             }
 
             nuevoNivel = nivelActual - cantidad;
@@ -106,29 +116,37 @@ public class MovimientoService {
         movimiento.setCantidad(cantidad);
         movimiento.setFecha(ahora);
 
-        Movimiento guardado = movimientoRepository.save(movimiento);
+        Movimiento guardado =
+                movimientoRepository.save(movimiento);
 
-        if (nuevoEstado != EstadoSilo.NORMAL
-                && nuevoEstado != estadoAnterior) {
-
+        // Creamos una alerta únicamente cuando cambia el estado.
+        if (nuevoEstado != estadoAnterior) {
             Alerta alerta = new Alerta();
             alerta.setIdSilo(silo.getId());
             alerta.setTipo(nuevoEstado);
             alerta.setFecha(ahora);
             alerta.setLeida(false);
 
-            String recomendacion =
-                    nuevoEstado == EstadoSilo.CRITICO
-                            ? "Reposición urgente."
-                            : "Programar reposición.";
+            String mensaje;
 
-            alerta.setMensaje(
-                    "Silo " + silo.getCodigo()
-                            + " al " + Math.round(porcentaje)
-                            + "% de capacidad. "
-                            + recomendacion
-            );
+            if (nuevoEstado == EstadoSilo.NORMAL) {
+                mensaje = "Silo " + silo.getCodigo()
+                        + " recuperó su nivel normal: "
+                        + Math.round(porcentaje)
+                        + "% de capacidad.";
+            } else {
+                String recomendacion =
+                        nuevoEstado == EstadoSilo.CRITICO
+                                ? "Reposición urgente."
+                                : "Programar reposición.";
 
+                mensaje = "Silo " + silo.getCodigo()
+                        + " al " + Math.round(porcentaje)
+                        + "% de capacidad. "
+                        + recomendacion;
+            }
+
+            alerta.setMensaje(mensaje);
             alertaRepository.save(alerta);
         }
 
