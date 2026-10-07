@@ -84,9 +84,15 @@ class AppViewModelFactory(context: Context) : ViewModelProvider.Factory {
                     apiService
                 )
 
+                val granjaRepository = GranjaRepository(
+                    database.granjaDao(),
+                    apiService
+                )
+
                 ResumenViewModel(
                     siloRepository,
-                    movimientoRepository
+                    movimientoRepository,
+                    granjaRepository
                 ) as T
             }
             else -> throw IllegalArgumentException("ViewModel desconocido: ${modelClass.name}")
