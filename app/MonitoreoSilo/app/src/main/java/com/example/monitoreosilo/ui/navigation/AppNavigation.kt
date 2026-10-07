@@ -45,6 +45,20 @@ fun AppNavigation(
     val usuarioActual by
     sesionViewModel.usuarioActual.collectAsStateWithLifecycle()
 
+    val restaurandoSesion by
+    sesionViewModel.restaurandoSesion.collectAsStateWithLifecycle()
+
+    if (restaurandoSesion) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            CircularProgressIndicator()
+        }
+
+        return
+    }
+
     var granjaElegida by rememberSaveable(usuarioActual?.id) {
         mutableStateOf<Long?>(null)
     }
@@ -100,6 +114,7 @@ fun AppNavigation(
         val puedeVerGranja =
             usuario.idGranja == idGranjaDestino ||
                     usuario.rol == RolUsuario.SUPERVISOR
+
 
         if (puedeVerGranja) {
             if (usuario.rol == RolUsuario.SUPERVISOR) {

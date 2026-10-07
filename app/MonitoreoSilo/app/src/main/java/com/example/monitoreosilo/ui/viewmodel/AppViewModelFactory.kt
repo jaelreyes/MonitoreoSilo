@@ -5,31 +5,56 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import com.example.monitoreosilo.data.AppDatabase
 import com.example.monitoreosilo.network.RetrofitClient
-import com.example.monitoreosilo.repository.MovimientoRepository
-import com.example.monitoreosilo.repository.SiloRepository
 import com.example.monitoreosilo.repository.AlertaRepository
 import com.example.monitoreosilo.repository.GranjaRepository
-class AppViewModelFactory(context: Context) : ViewModelProvider.Factory {
+import com.example.monitoreosilo.repository.MovimientoRepository
+import com.example.monitoreosilo.repository.SiloRepository
 
-    private val database = AppDatabase.getInstance(context)
+class AppViewModelFactory(
+    context: Context
+) : ViewModelProvider.Factory {
+
+    private val appContext = context.applicationContext
+    private val database = AppDatabase.getInstance(appContext)
     private val apiService = RetrofitClient.apiService
 
+    @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         return when {
             modelClass.isAssignableFrom(SesionViewModel::class.java) -> {
-                SesionViewModel(database.usuarioDao(), apiService) as T
+                SesionViewModel(
+                    database.usuarioDao(),
+                    apiService,
+                    appContext
+                ) as T
             }
+
             modelClass.isAssignableFrom(SiloListViewModel::class.java) -> {
-                val siloRepository = SiloRepository(database.siloDao(), apiService)
+                val siloRepository = SiloRepository(
+                    database.siloDao(),
+                    apiService
+                )
+
                 SiloListViewModel(siloRepository) as T
             }
-            modelClass.isAssignableFrom(SiloDetailViewModel::class.java) -> {
-                val siloRepository = SiloRepository(database.siloDao(), apiService)
-                val movimientoRepository =
-                    MovimientoRepository(database.movimientoDao(), apiService)
-                SiloDetailViewModel(siloRepository, movimientoRepository) as T
 
+            modelClass.isAssignableFrom(SiloDetailViewModel::class.java) -> {
+                val siloRepository = SiloRepository(
+                    database.siloDao(),
+                    apiService
+                )
+
+                val movimientoRepository = MovimientoRepository(
+                    database.movimientoDao(),
+                    apiService
+                )
+
+                SiloDetailViewModel(
+                    siloRepository,
+                    movimientoRepository
+                ) as T
             }
+
             modelClass.isAssignableFrom(MovimientoViewModel::class.java) -> {
                 val movimientoRepository = MovimientoRepository(
                     database.movimientoDao(),
@@ -95,7 +120,10 @@ class AppViewModelFactory(context: Context) : ViewModelProvider.Factory {
                     granjaRepository
                 ) as T
             }
-            else -> throw IllegalArgumentException("ViewModel desconocido: ${modelClass.name}")
+
+            else -> throw IllegalArgumentException(
+                "ViewModel desconocido: ${modelClass.name}"
+            )
         }
     }
 }

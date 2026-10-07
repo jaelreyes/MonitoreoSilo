@@ -1,5 +1,6 @@
 package com.example.monitoreosilo.ui.viewmodel
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.monitoreosilo.data.UsuarioDao
@@ -8,19 +9,33 @@ import com.example.monitoreosilo.model.Usuario
 import com.example.monitoreosilo.network.LoginRequest
 import com.example.monitoreosilo.network.SiloApiService
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.util.Locale
 
 class SesionViewModel(
     private val usuarioDao: UsuarioDao,
-    private val apiService: SiloApiService
+    private val apiService: SiloApiService,
+    context: Context
 ) : ViewModel() {
+
+    private val preferencias = context.applicationContext
+        .getSharedPreferences(
+            "sesion_usuario",
+            Context.MODE_PRIVATE
+        )
 
     private val _usuarioActual = MutableStateFlow<Usuario?>(null)
     val usuarioActual = _usuarioActual.asStateFlow()
+
+    private val _restaurandoSesion = MutableStateFlow(true)
+    val restaurandoSesion = _restaurandoSesion.asStateFlow()
 
     private val _cargando = MutableStateFlow(false)
     val cargando = _cargando.asStateFlow()
@@ -34,8 +49,41 @@ class SesionViewModel(
     private val _errorPassword = MutableStateFlow<String?>(null)
     val errorPassword = _errorPassword.asStateFlow()
 
+    private var loginJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            try {
+                val idUsuario = preferencias.getLong(
+                    "id_usuario",
+                    -1L
+                )
+
+                if (idUsuario > 0L) {
+                    val usuario = usuarioDao
+                        .obtenerUsuarioPorId(idUsuario)
+                        .first()
+
+                    if (usuario != null) {
+                        _usuarioActual.value = usuario
+                    } else {
+                        preferencias.edit().clear().apply()
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _errorLogin.value =
+                    "No se pudo recuperar la sesión guardada. " +
+                            "Inicia sesión nuevamente."
+            } finally {
+                _restaurandoSesion.value = false
+            }
+        }
+    }
+
     fun iniciarSesion(rut: String, password: String) {
-        if (_cargando.value) return
+        if (_cargando.value || _restaurandoSesion.value) return
 
         limpiarErrores()
 
@@ -47,7 +95,7 @@ class SesionViewModel(
         if (rutNormalizado.isBlank()) {
             _errorRut.value = "Ingresa tu RUT"
         } else if (
-            !Regex("^\\d{7,8}-[0-9K]$").matches(rutNormalizado)
+            !Regex("^[0-9]{7,8}-[0-9K]$").matches(rutNormalizado)
         ) {
             _errorRut.value = "Usa el formato 12345678-9"
         }
@@ -63,7 +111,7 @@ class SesionViewModel(
 
         _cargando.value = true
 
-        viewModelScope.launch {
+        loginJob = viewModelScope.launch {
             try {
                 val response = apiService.login(
                     LoginRequest(rutNormalizado, password)
@@ -82,7 +130,8 @@ class SesionViewModel(
                 val dto = response.body()
 
                 if (dto == null) {
-                    _errorLogin.value = "El servidor no devolvió el usuario"
+                    _errorLogin.value =
+                        "El servidor no devolvió el usuario"
                     return@launch
                 }
 
@@ -94,11 +143,27 @@ class SesionViewModel(
                     idGranja = dto.idGranja
                 )
 
-                // Guardar los datos del usuario, sin su contraseña.
+                require(usuario.id > 0L) {
+                    "El servidor devolvió un usuario inválido"
+                }
+
+                // Guardamos el usuario sin su contraseña.
                 usuarioDao.insertarUsuarios(listOf(usuario))
 
-                _usuarioActual.value = usuario
+                // Conservamos únicamente el ID de la sesión.
+                val guardado = withContext(Dispatchers.IO) {
+                    preferencias.edit()
+                        .putLong("id_usuario", usuario.id)
+                        .commit()
+                }
 
+                if (!guardado) {
+                    _errorLogin.value =
+                        "No se pudo guardar la sesión. Intenta nuevamente."
+                    return@launch
+                }
+
+                _usuarioActual.value = usuario
             } catch (e: CancellationException) {
                 throw e
             } catch (e: IOException) {
@@ -113,6 +178,16 @@ class SesionViewModel(
         }
     }
 
+    fun limpiarErrorRut() {
+        _errorRut.value = null
+        _errorLogin.value = null
+    }
+
+    fun limpiarErrorPassword() {
+        _errorPassword.value = null
+        _errorLogin.value = null
+    }
+
     fun limpiarErrores() {
         _errorLogin.value = null
         _errorRut.value = null
@@ -120,7 +195,14 @@ class SesionViewModel(
     }
 
     fun cerrarSesion() {
+        loginJob?.cancel()
+        loginJob = null
+
+        preferencias.edit().clear().apply()
+
         _usuarioActual.value = null
+        _cargando.value = false
+
         limpiarErrores()
     }
 }

@@ -128,7 +128,7 @@ fun LoginScreen(
                         value = rutIngresado,
                         onValueChange = {
                             rutIngresado = it
-                            viewModel.limpiarErrores()
+                            viewModel.limpiarErrorRut()
                         },
                         enabled = !cargando,
                         label = { Text("RUT") },
@@ -172,7 +172,7 @@ fun LoginScreen(
                         value = passwordIngresada,
                         onValueChange = {
                             passwordIngresada = it
-                            viewModel.limpiarErrores()
+                            viewModel.limpiarErrorPassword()
                         },
                         enabled = !cargando,
                         label = { Text("Contraseña") },
@@ -183,23 +183,35 @@ fun LoginScreen(
                             )
                         },
                         trailingIcon = {
-                            IconButton(
-                                onClick = {
-                                    mostrarPassword = !mostrarPassword
-                                }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    imageVector = if (mostrarPassword) {
-                                        Icons.Default.VisibilityOff
-                                    } else {
-                                        Icons.Default.Visibility
-                                    },
-                                    contentDescription = if (mostrarPassword) {
-                                        "Ocultar contraseña"
-                                    } else {
-                                        "Mostrar contraseña"
+                                if (errorPassword != null) {
+                                    Icon(
+                                        imageVector = Icons.Default.ErrorOutline,
+                                        contentDescription = "Contraseña requerida",
+                                        tint = colores.error
+                                    )
+                                }
+
+                                IconButton(
+                                    onClick = {
+                                        mostrarPassword = !mostrarPassword
                                     }
-                                )
+                                ) {
+                                    Icon(
+                                        imageVector = if (mostrarPassword) {
+                                            Icons.Default.VisibilityOff
+                                        } else {
+                                            Icons.Default.Visibility
+                                        },
+                                        contentDescription = if (mostrarPassword) {
+                                            "Ocultar contraseña"
+                                        } else {
+                                            "Mostrar contraseña"
+                                        }
+                                    )
+                                }
                             }
                         },
                         visualTransformation = if (mostrarPassword) {
