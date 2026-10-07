@@ -19,4 +19,10 @@ public class Movimiento {
     private LocalDateTime fecha;
     private Long idUsuario;
 
+    @PrePersist
+    public void asignarFechaSiFalta() {
+        if (fecha == null) {
+            fecha = LocalDateTime.now();
+        }
+    }
 }
