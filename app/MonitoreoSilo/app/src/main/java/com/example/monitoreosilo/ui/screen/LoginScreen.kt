@@ -7,7 +7,9 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.Agriculture
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -47,47 +49,63 @@ fun LoginScreen(
     val errorRut by viewModel.errorRut.collectAsStateWithLifecycle()
     val errorPassword by viewModel.errorPassword.collectAsStateWithLifecycle()
 
+    val callbackActual by rememberUpdatedState(onLoginExitoso)
     val focusManager = LocalFocusManager.current
     val colores = MaterialTheme.colorScheme
 
     LaunchedEffect(usuarioActual) {
         if (usuarioActual != null) {
-            onLoginExitoso()
+            passwordIngresada = ""
+            mostrarPassword = false
+            callbackActual()
+        }
+    }
+
+    fun ingresar() {
+        if (!cargando) {
+            focusManager.clearFocus()
+
+            viewModel.iniciarSesion(
+                rutIngresado,
+                passwordIngresada
+            )
         }
     }
 
     Box(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .imePadding(),
         contentAlignment = Alignment.Center
     ) {
         Column(
             modifier = Modifier
-                .widthIn(max = 480.dp)
+                .widthIn(max = 440.dp)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .imePadding()
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(24.dp)
+                .padding(
+                    horizontal = 24.dp,
+                    vertical = 32.dp
+                ),
+            verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            Surface(
-                shape = MaterialTheme.shapes.large,
-                color = colores.primaryContainer
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Agriculture,
-                    contentDescription = null,
-                    tint = colores.onPrimaryContainer,
-                    modifier = Modifier
-                        .padding(20.dp)
-                        .size(48.dp)
-                )
-            }
-
             Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                Surface(
+                    color = colores.primaryContainer,
+                    shape = MaterialTheme.shapes.medium
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Agriculture,
+                        contentDescription = null,
+                        tint = colores.onPrimaryContainer,
+                        modifier = Modifier
+                            .padding(14.dp)
+                            .size(32.dp)
+                    )
+                }
+
                 Text(
                     text = "Monitoreo de Silos",
                     style = MaterialTheme.typography.headlineMedium,
@@ -95,193 +113,138 @@ fun LoginScreen(
                 )
 
                 Text(
-                    text = "Información de tu granja, estés donde estés.",
+                    text = "Ingresa para consultar y registrar el alimento.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colores.onSurfaceVariant
                 )
             }
 
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor = colores.surface
+            Spacer(Modifier.height(4.dp))
+
+            Text(
+                text = "Iniciar sesión",
+                style = MaterialTheme.typography.titleLarge
+            )
+
+            OutlinedTextField(
+                value = rutIngresado,
+                onValueChange = {
+                    rutIngresado = it
+                    viewModel.limpiarErrorRut()
+                },
+                enabled = !cargando,
+                label = { Text("RUT") },
+                placeholder = { Text("12345678-9") },
+                isError = errorRut != null,
+                supportingText = {
+                    if (errorRut != null) {
+                        Text(errorRut.orEmpty())
+                    }
+                },
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Characters,
+                    keyboardType = KeyboardType.Text,
+                    imeAction = ImeAction.Next
                 ),
-                elevation = CardDefaults.cardElevation(
-                    defaultElevation = 2.dp
-                )
+                keyboardActions = KeyboardActions(
+                    onNext = {
+                        focusManager.moveFocus(FocusDirection.Down)
+                    }
+                ),
+                singleLine = true,
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            OutlinedTextField(
+                value = passwordIngresada,
+                onValueChange = {
+                    passwordIngresada = it
+                    viewModel.limpiarErrorPassword()
+                },
+                enabled = !cargando,
+                label = { Text("Contraseña") },
+                trailingIcon = {
+                    IconButton(
+                        onClick = {
+                            mostrarPassword = !mostrarPassword
+                        },
+                        enabled = !cargando
+                    ) {
+                        Icon(
+                            imageVector = if (mostrarPassword) {
+                                Icons.Default.VisibilityOff
+                            } else {
+                                Icons.Default.Visibility
+                            },
+                            contentDescription = if (mostrarPassword) {
+                                "Ocultar contraseña"
+                            } else {
+                                "Mostrar contraseña"
+                            }
+                        )
+                    }
+                },
+                visualTransformation = if (mostrarPassword) {
+                    VisualTransformation.None
+                } else {
+                    PasswordVisualTransformation()
+                },
+                isError = errorPassword != null,
+                supportingText = {
+                    if (errorPassword != null) {
+                        Text(errorPassword.orEmpty())
+                    }
+                },
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Password,
+                    imeAction = ImeAction.Done
+                ),
+                keyboardActions = KeyboardActions(
+                    onDone = { ingresar() }
+                ),
+                singleLine = true,
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            AnimatedVisibility(
+                visible = errorLogin != null
             ) {
-                Column(
-                    modifier = Modifier.padding(24.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = colores.errorContainer,
+                    shape = MaterialTheme.shapes.small
                 ) {
                     Text(
-                        text = "Bienvenido",
-                        style = MaterialTheme.typography.titleLarge
+                        text = errorLogin.orEmpty(),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colores.onErrorContainer,
+                        modifier = Modifier.padding(14.dp)
+                    )
+                }
+            }
+
+            Button(
+                onClick = { ingresar() },
+                enabled = !cargando,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp),
+                shape = MaterialTheme.shapes.small
+            ) {
+                if (cargando) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        color = colores.onPrimary,
+                        strokeWidth = 2.dp
                     )
 
-                    Text(
-                        text = "Ingresa tus datos para continuar.",
-                        color = colores.onSurfaceVariant
-                    )
+                    Spacer(Modifier.width(10.dp))
 
-                    OutlinedTextField(
-                        value = rutIngresado,
-                        onValueChange = {
-                            rutIngresado = it
-                            viewModel.limpiarErrorRut()
-                        },
-                        enabled = !cargando,
-                        label = { Text("RUT") },
-                        placeholder = { Text("12345678-9") },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Default.PersonOutline,
-                                contentDescription = null
-                            )
-                        },
-                        trailingIcon = {
-                            if (errorRut != null) {
-                                Icon(
-                                    imageVector = Icons.Default.ErrorOutline,
-                                    contentDescription = "RUT inválido",
-                                    tint = colores.error
-                                )
-                            }
-                        },
-                        isError = errorRut != null,
-                        supportingText = {
-                            if (errorRut != null) {
-                                Text(errorRut.orEmpty())
-                            }
-                        },
-                        keyboardOptions = KeyboardOptions(
-                            capitalization = KeyboardCapitalization.Characters,
-                            keyboardType = KeyboardType.Text,
-                            imeAction = ImeAction.Next
-                        ),
-                        keyboardActions = KeyboardActions(
-                            onNext = {
-                                focusManager.moveFocus(FocusDirection.Down)
-                            }
-                        ),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    OutlinedTextField(
-                        value = passwordIngresada,
-                        onValueChange = {
-                            passwordIngresada = it
-                            viewModel.limpiarErrorPassword()
-                        },
-                        enabled = !cargando,
-                        label = { Text("Contraseña") },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Default.Lock,
-                                contentDescription = null
-                            )
-                        },
-                        trailingIcon = {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                if (errorPassword != null) {
-                                    Icon(
-                                        imageVector = Icons.Default.ErrorOutline,
-                                        contentDescription = "Contraseña requerida",
-                                        tint = colores.error
-                                    )
-                                }
-
-                                IconButton(
-                                    onClick = {
-                                        mostrarPassword = !mostrarPassword
-                                    }
-                                ) {
-                                    Icon(
-                                        imageVector = if (mostrarPassword) {
-                                            Icons.Default.VisibilityOff
-                                        } else {
-                                            Icons.Default.Visibility
-                                        },
-                                        contentDescription = if (mostrarPassword) {
-                                            "Ocultar contraseña"
-                                        } else {
-                                            "Mostrar contraseña"
-                                        }
-                                    )
-                                }
-                            }
-                        },
-                        visualTransformation = if (mostrarPassword) {
-                            VisualTransformation.None
-                        } else {
-                            PasswordVisualTransformation()
-                        },
-                        isError = errorPassword != null,
-                        supportingText = {
-                            if (errorPassword != null) {
-                                Text(errorPassword.orEmpty())
-                            }
-                        },
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Password,
-                            imeAction = ImeAction.Done
-                        ),
-                        keyboardActions = KeyboardActions(
-                            onDone = {
-                                focusManager.clearFocus()
-                                viewModel.iniciarSesion(
-                                    rutIngresado,
-                                    passwordIngresada
-                                )
-                            }
-                        ),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    AnimatedVisibility(visible = errorLogin != null) {
-                        Surface(
-                            color = colores.errorContainer,
-                            shape = MaterialTheme.shapes.medium,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = errorLogin.orEmpty(),
-                                color = colores.onErrorContainer,
-                                modifier = Modifier.padding(12.dp)
-                            )
-                        }
-                    }
-
-                    Button(
-                        onClick = {
-                            focusManager.clearFocus()
-                            viewModel.iniciarSesion(
-                                rutIngresado,
-                                passwordIngresada
-                            )
-                        },
-                        enabled = !cargando,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 56.dp)
-                    ) {
-                        if (cargando) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                color = colores.onPrimary,
-                                strokeWidth = 2.dp
-                            )
-
-                            Spacer(Modifier.width(10.dp))
-                            Text("Ingresando…")
-                        } else {
-                            Text("Iniciar sesión")
-                        }
-                    }
+                    Text("Ingresando…")
+                } else {
+                    Text("Ingresar")
                 }
             }
 

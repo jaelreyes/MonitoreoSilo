@@ -11,8 +11,11 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -29,7 +32,7 @@ fun PermisoNotificaciones(
     val lifecycleOwner = LocalLifecycleOwner.current
 
     val gestor = remember(context) {
-        GestorNotificaciones(context)
+        GestorNotificaciones(context.applicationContext)
     }
 
     val preferencias = remember(context) {
@@ -41,6 +44,10 @@ fun PermisoNotificaciones(
 
     var habilitadas by remember {
         mutableStateOf(gestor.estanHabilitadas())
+    }
+
+    var errorAjustes by remember {
+        mutableStateOf<String?>(null)
     }
 
     val callbackActual by rememberUpdatedState(onHabilitadas)
@@ -90,86 +97,99 @@ fun PermisoNotificaciones(
             )
         }
 
-        context.startActivity(
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        )
+        try {
+            context.startActivity(
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        } catch (e: Exception) {
+            errorAjustes =
+                "No se pudieron abrir los ajustes de notificaciones."
+        }
     }
 
-    Card(
+    Column(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.secondaryContainer
-        )
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            Icon(
+                imageVector = Icons.Default.Notifications,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp)
+            )
+
             Text(
                 text = if (habilitadas) {
                     "Notificaciones activadas"
                 } else {
-                    "Activa los avisos de reposición"
+                    "Notificaciones desactivadas"
                 },
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSecondaryContainer
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
             )
+        }
 
-            Text(
-                text = "Recibe avisos de silos en advertencia " +
-                        "o nivel crítico.",
-                color = MaterialTheme.colorScheme.onSecondaryContainer
-            )
+        TextButton(
+            onClick = {
+                errorAjustes = null
 
-            Button(
-                onClick = {
-                    if (habilitadas) {
-                        abrirAjustes()
+                if (habilitadas) {
+                    abrirAjustes()
+                } else if (
+                    Build.VERSION.SDK_INT >=
+                    Build.VERSION_CODES.TIRAMISU
+                ) {
+                    val yaSolicitado = preferencias.getBoolean(
+                        "notificaciones_solicitadas",
+                        false
+                    )
 
-                    } else if (
-                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-                    ) {
-                        val yaSolicitado = preferencias.getBoolean(
-                            "notificaciones_solicitadas",
-                            false
-                        )
+                    val activity = context.buscarActivity()
 
-                        val activity = context.buscarActivity()
+                    val puedeSolicitarOtraVez =
+                        activity?.shouldShowRequestPermissionRationale(
+                            Manifest.permission.POST_NOTIFICATIONS
+                        ) == true
 
-                        val puedeSolicitarOtraVez =
-                            activity?.shouldShowRequestPermissionRationale(
-                                Manifest.permission.POST_NOTIFICATIONS
-                            ) == true
-
-                        if (!yaSolicitado || puedeSolicitarOtraVez) {
-                            preferencias.edit()
-                                .putBoolean(
-                                    "notificaciones_solicitadas",
-                                    true
-                                )
-                                .apply()
-
-                            permisoLauncher.launch(
-                                Manifest.permission.POST_NOTIFICATIONS
+                    if (!yaSolicitado || puedeSolicitarOtraVez) {
+                        preferencias.edit()
+                            .putBoolean(
+                                "notificaciones_solicitadas",
+                                true
                             )
-                        } else {
-                            abrirAjustes()
-                        }
+                            .apply()
 
+                        permisoLauncher.launch(
+                            Manifest.permission.POST_NOTIFICATIONS
+                        )
                     } else {
                         abrirAjustes()
                     }
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = if (habilitadas) {
-                        "Configurar notificaciones"
-                    } else {
-                        "Activar notificaciones"
-                    }
-                )
+                } else {
+                    abrirAjustes()
+                }
             }
+        ) {
+            Text(
+                text = if (habilitadas) {
+                    "Configurar avisos"
+                } else {
+                    "Activar avisos"
+                }
+            )
+        }
+
+        errorAjustes?.let { mensaje ->
+            Text(
+                text = mensaje,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error
+            )
         }
     }
 }
@@ -182,8 +202,11 @@ private fun Context.buscarActivity(): Activity? {
             return actual
         }
 
-        actual = actual.baseContext
+        val siguiente = actual.baseContext
+        if (siguiente === actual) return null
+
+        actual = siguiente
     }
 
-    return null
+    return actual as? Activity
 }

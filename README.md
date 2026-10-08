@@ -1,36 +1,48 @@
 # Monitoreo de Silos
 
-Aplicación Android para consultar alimento disponible por granja y silo, registrar cargas, descargas y consumos, revisar históricos y recibir avisos de cambios de estado. Proyecto académico de Desarrollo de Aplicaciones Móviles, DSY1105, basado en el caso Monitoreo de alimento en silos.
+Aplicación Android para consultar el alimento disponible por granja y silo, registrar cargas, descargas y consumos, revisar movimientos y recibir avisos de cambios de estado.
+
+Proyecto académico de Desarrollo de Aplicaciones Móviles, DSY1105, basado en el caso Monitoreo de alimento en silos.
 
 ## Autora
 
-**Jael Reyes**.  
+**Jael Reyes**
 
 ## Funcionalidades
 
-- Inicio de sesión con RUT y contraseña, validaciones por campo y acceso según rol.
-- Consulta de capacidad, nivel disponible, porcentaje, estado y fecha de actualización de los silos.
+- Inicio de sesión con RUT y contraseña.
+- Validación de campos y mensajes de error.
+- Accesos según el rol del usuario.
+- Restauración de la sesión local sin guardar la contraseña.
+- Consulta de capacidad, alimento disponible, porcentaje, estado y fecha de actualización de los silos.
 - Registro de cargas, descargas y consumos con validación de cantidad, capacidad y existencias.
-- Historial de movimientos por silo.
-- Alertas de advertencia, nivel crítico y recuperación a normal; filtro de pendientes y marcado como leídas.
-- Actualización de Alertas al entrar y cada 30 segundos mientras la pantalla está activa.
-- Notificaciones locales mediante WorkManager, con apertura del silo al tocar el aviso.
+- Detalle del silo separado en las pestañas Nivel e Historial.
+- Historial de movimientos ordenado desde el más reciente.
+- Filtro del historial por fechas Desde y Hasta, con calendario y opción para limpiar el filtro.
+- Alertas por advertencia, nivel crítico y recuperación a normal.
+- Filtros de alertas: Todas, Pendientes y Leídas.
+- Marcado de alertas como leídas.
+- Actualización de alertas al entrar y cada 30 segundos mientras la pantalla está activa.
+- Notificaciones locales con apertura del detalle del silo al tocar el aviso.
 - Resumen de existencias y movimientos de los últimos siete días.
-- Selección de granja y silo en Resumen para Jefatura.
-- Exportación CSV de todos los silos de una granja o de un silo específico mediante el selector de archivos de Android.
-- Botón para abrir el último reporte con una aplicación compatible.
+- Selección de granja y silo para consultar resúmenes y generar reportes.
+- Pantalla separada en las pestañas Resumen y Reportes.
+- Exportación de reportes PDF mediante el selector de documentos de Android.
+- Apertura del último reporte con una aplicación compatible.
 - Consulta de datos previamente guardados mediante Room cuando el backend no está disponible.
-- Restauración de la sesión local implementada, pendiente de prueba completa en dispositivo físico.
+- Interfaz azul con pantallas y tarjetas compactas.
 
 ## Roles
 
 | Rol | Funciones principales |
 | --- | --- |
 | Operario | Consultar su granja y registrar movimientos. |
-| Supervisor | Monitorear distintas granjas y consultar silos y alertas. |
+| Supervisor | Seleccionar distintas granjas y consultar sus silos y alertas. |
 | Jefatura | Consultar resúmenes y exportar reportes de distintas granjas y silos. |
 
-La selección de granja para reportes es independiente de la granja usada por las notificaciones. La navegación por rol no sustituye la autorización de endpoints en el backend.
+La selección de granja para reportes es independiente de la granja usada por las notificaciones.
+
+La navegación por rol no sustituye la autorización de los endpoints en el backend.
 
 ## Tecnologías y arquitectura
 
@@ -40,27 +52,51 @@ La selección de granja para reportes es independiente de la granja usada por la
 - Persistencia local con Room.
 - Consumo de API con Retrofit y OkHttp.
 - Trabajo en segundo plano con WorkManager.
-- Notificaciones de Android y almacenamiento mediante Storage Access Framework.
+- Notificaciones de Android.
+- Guardado de documentos con Storage Access Framework.
+- Generación de PDF con PdfDocument de Android.
 - Backend: Java, Spring Boot, Spring Data JPA e Hibernate.
-- Base de datos MariaDB y control de versiones con Git y GitHub.
+- Base de datos MariaDB.
+- Control de versiones con Git y GitHub.
 
 ## Estructura del repositorio
 
-```
-  README.md
-  app/MonitoreoSilo/       Proyecto Android
-  backend/monitoreosilo/   Proyecto Spring Boot
+```text
+README.md
+app/MonitoreoSilo/       Proyecto Android
+backend/monitoreosilo/   Proyecto Spring Boot
 ```
 
-En Android, `model` contiene las entidades; `data`, la base Room y los DAO; `network`, el cliente y los DTO; `repository`, el acceso a datos; `ui/viewmodel`, la lógica de presentación; `ui/screen`, las pantallas; `ui/navigation`, las rutas; y `notificaciones`, la publicación y programación de avisos.
+Organización del proyecto Android:
+
+| Paquete | Contenido |
+| --- | --- |
+| `model` | Entidades y enumeraciones. |
+| `data` | Base de datos Room y DAO. |
+| `network` | Cliente Retrofit, servicio API y DTO. |
+| `repository` | Acceso a datos locales y remotos. |
+| `ui/viewmodel` | Estado y lógica de presentación. |
+| `ui/screen` | Pantallas y generación del reporte PDF. |
+| `ui/navigation` | Rutas y navegación por rol. |
+| `ui/theme` | Colores, tipografía y formas. |
+| `notificaciones` | Publicación y programación de avisos. |
 
 ## Preparación del entorno
 
-Se requiere Git, Android Studio con el SDK del proyecto, un emulador o celular Android, un JDK compatible con el `pom.xml` del backend, y MariaDB en ejecución. Para abrir CSV se necesita una aplicación compatible, como un lector de hojas de cálculo.
+Se requiere:
+
+- Git.
+- Android Studio con el SDK del proyecto.
+- Un emulador o celular Android.
+- Un JDK compatible con el `pom.xml` del backend.
+- MariaDB en ejecución.
+- Una aplicación compatible para abrir los PDF exportados.
 
 ### 1. Descargar el proyecto
 
-Clonar este repositorio desde su URL en GitHub y abrir la carpeta descargada. Los comandos siguientes se ejecutan desde la raíz que contiene `app` y `backend`.
+Clonar el repositorio desde su URL en GitHub.
+
+La raíz del proyecto contiene las carpetas `app` y `backend`.
 
 ### 2. Configurar la base de datos
 
@@ -72,19 +108,34 @@ CHARACTER SET utf8mb4
 COLLATE utf8mb4_unicode_ci;
 ```
 
-Revisar `backend/monitoreosilo/src/main/resources/application.properties` y ajustar URL, usuario y contraseña a la instalación local:
+Revisar:
+
+```text
+backend/monitoreosilo/src/main/resources/application.properties
+```
+
+Ajustar la URL, el usuario y la contraseña a la instalación local:
 
 ```properties
+spring.application.name=monitoreosilo
+
 spring.datasource.url=jdbc:mysql://localhost:3306/monitoreo_silo_db
 spring.datasource.username=root
 spring.datasource.password=
 spring.datasource.driver-class-name=com.mysql.cj.jdbc.Driver
+
 spring.jpa.hibernate.ddl-auto=update
+spring.jpa.show-sql=true
 spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.MariaDBDialect
+
 server.port=8080
 ```
 
-La configuración actual usa el conector MySQL con un servidor MariaDB y el dialecto MariaDB. `ddl-auto=update` crea o actualiza las tablas de las entidades, pero no carga por sí solo los datos de demostración. No publicar contraseñas reales en el repositorio.
+La configuración utiliza el conector MySQL con un servidor MariaDB y el dialecto MariaDB.
+
+`ddl-auto=update` crea o actualiza las tablas según las entidades, pero no carga por sí solo los datos de demostración.
+
+No publicar contraseñas reales en el repositorio.
 
 ### 3. Ejecutar el backend
 
@@ -92,7 +143,9 @@ La configuración actual usa el conector MySQL con un servidor MariaDB y el dial
 2. Esperar la resolución de dependencias.
 3. Ejecutar `MonitoreosiloApplication`.
 4. Verificar en la consola que el servidor inició en el puerto 8080.
-5. Comprobar la carga de datos ficticios: el inicializador Demo existente omite la carga cuando ya encuentra granjas. Si faltan usuarios o silos en una base existente, revisar los datos; no borrar la base sin respaldo.
+5. Comprobar que existan los datos de demostración.
+
+El inicializador Demo omite la carga cuando ya encuentra granjas. Si faltan usuarios o silos en una base existente, revisar sus datos antes de realizar cambios.
 
 ### 4. Ejecutar Android
 
@@ -100,19 +153,21 @@ La configuración actual usa el conector MySQL con un servidor MariaDB y el dial
 2. Sincronizar Gradle.
 3. Revisar la URL base en `RetrofitClient`.
 4. Seleccionar el módulo `app` y el dispositivo.
-5. Ejecutar la aplicación con Run.
+5. Ejecutar la aplicación.
 
-En el emulador, la URL usada para el backend del computador es:
+Para acceder al backend del computador desde el emulador:
 
 ```text
 http://10.0.2.2:8080/
 ```
 
-En un celular físico, `10.0.2.2` no identifica el computador. Usar su dirección IP local y el puerto 8080, con ambos dispositivos en una red que permita comunicarse. Revisar el acceso de red y firewall del equipo si no responde. Mantener la barra final requerida por la URL base de Retrofit.
+Para un celular físico, configurar la IP local del computador y el puerto 8080. Ambos equipos deben estar en una red que permita comunicarse.
+
+Mantener la barra final en la URL base de Retrofit. Si no hay conexión, revisar que el backend esté iniciado y que el firewall permita el acceso al puerto.
 
 ### 5. Usuarios de demostración
 
-Estas credenciales corresponden a los datos de prueba utilizados durante el desarrollo. Deben existir en la base de datos local.
+Estas credenciales corresponden a los datos ficticios utilizados durante el desarrollo. Deben existir en la base de datos local.
 
 | Rol | RUT | Contraseña de prueba |
 | --- | --- | --- |
@@ -120,7 +175,7 @@ Estas credenciales corresponden a los datos de prueba utilizados durante el desa
 | Supervisor | `22222222-2` | `1234` |
 | Jefatura | `33333333-3` | `1234` |
 
-## Reglas del estado y las alertas
+## Estados y alertas
 
 | Porcentaje disponible | Estado |
 | --- | --- |
@@ -128,45 +183,115 @@ Estas credenciales corresponden a los datos de prueba utilizados durante el desa
 | Desde 20 % y menor a 40 % | ADVERTENCIA |
 | Desde 40 % | NORMAL |
 
-El backend crea una alerta cuando cambia el estado. Continuar bajando un silo que ya está crítico no crea otra alerta por ese mismo estado. La recuperación a NORMAL también genera un aviso.
+El backend crea una alerta cuando cambia el estado del silo.
 
-El Worker considera la alerta más reciente de cada silo, comprueba que esté sin leer y que su tipo coincida con el estado actual. El gestor evita notificar nuevamente una alerta ya publicada. No se implementaron recordatorios repetidos.
+Continuar disminuyendo un silo que ya está crítico no genera otra alerta por ese mismo estado. La recuperación a NORMAL también genera un aviso.
 
-Se solicita una revisión al iniciar una nueva configuración de sesión o granja y después de registrar un movimiento exitoso. Además, existe una revisión periódica de 15 minutos, cuya ejecución puede ser retrasada por Android. Los avisos requieren permiso de notificaciones y conexión con el backend; no son notificaciones push ni tienen entrega instantánea garantizada.
+La pantalla permite consultar todas las alertas, solo las pendientes o solo las leídas. Marcar una alerta como leída no la elimina.
+
+## Notificaciones
+
+Las notificaciones son locales y se publican después de revisar los datos del backend.
+
+- Se solicita una revisión al configurar una sesión o granja.
+- Se solicita otra revisión después de registrar un movimiento exitoso.
+- Existe una revisión periódica de 15 minutos mediante WorkManager.
+- Android puede retrasar el trabajo periódico.
+- Se requiere permiso de notificaciones y conexión con el backend.
+- Al tocar el aviso, se abre el detalle del silo.
+- No se implementaron recordatorios repetidos.
+
+El Worker considera la alerta más reciente de cada silo y comprueba que esté sin leer y que coincida con el estado actual del silo.
+
+El gestor evita publicar nuevamente una alerta ya notificada.
+
+No son notificaciones push y su entrega instantánea no está garantizada.
 
 ## Uso sin conexión y sesión
 
-Room conserva los silos, movimientos, alertas, granjas y usuarios sincronizados. Si falla la actualización, la aplicación muestra los datos disponibles y un mensaje de conexión. Iniciar una sesión nueva y registrar movimientos requieren el backend; no se implementó una cola de movimientos offline.
+Room conserva los silos, movimientos, alertas, granjas y usuarios sincronizados.
 
-La restauración local conserva el ID del usuario y recupera sus datos desde Room, sin almacenar la contraseña. Cerrar sesión elimina la referencia de sesión y cancela las revisiones de alertas. Esta restauración todavía debe verificarse cerrando y abriendo el proceso de la aplicación en un celular.
+Si falla una actualización, se muestran los datos guardados y un aviso. Iniciar una sesión nueva y registrar movimientos requieren conexión con el backend.
 
-## Reportes y recursos nativos
+No se implementó una cola de movimientos sin conexión.
 
-Los dos recursos nativos utilizados son las notificaciones y el guardado de reportes mediante el selector de documentos de Android.
+La restauración local conserva el ID del usuario y recupera sus datos desde Room, sin almacenar su contraseña. Cerrar sesión elimina la referencia de sesión y cancela las revisiones de alertas.
 
-Para exportar, ingresar como Jefatura, abrir Resumen, elegir una granja y todos sus silos o uno específico, y pulsar Guardar reporte CSV. El usuario elige la ubicación del archivo. El CSV utiliza punto y coma como separador y UTF-8, e incluye identificación de granja y silo, capacidad, nivel, porcentaje, estado y fecha de actualización.
+## Reportes PDF
 
-El reporte contiene niveles guardados; no exporta el histórico de movimientos ni los totales de siete días. Es recomendable actualizar antes de exportar. Abrir último reporte necesita una aplicación compatible instalada y se ofrece después de guardar un archivo; no hay un catálogo permanente de reportes dentro de la app.
+Para generar un reporte:
+
+1. Iniciar sesión como Jefatura.
+2. Abrir Resumen.
+3. Seleccionar una granja.
+4. Elegir todos los silos o uno específico.
+5. Actualizar los datos si es necesario.
+6. Entrar en la pestaña Reportes.
+7. Pulsar Guardar reporte PDF.
+8. Elegir la ubicación del documento.
+
+El PDF incluye:
+
+- Nombre de la granja.
+- Selección incluida y fecha de generación.
+- Cantidad de silos, alimento disponible, capacidad y ocupación.
+- Cantidad de silos críticos y en advertencia.
+- Código, capacidad, alimento disponible, porcentaje, estado y fecha de actualización de cada silo.
+- Totales de cargas, descargas y consumo de los últimos siete días.
+- Cantidad de movimientos del período.
+
+El documento agrega páginas cuando el contenido lo requiere.
+
+Los reportes se elaboran con los datos guardados en el teléfono. Los totales pueden estar incompletos si falta sincronizar.
+
+El botón Abrir último reporte necesita una aplicación compatible instalada. No existe un catálogo permanente de reportes dentro de la app; los documentos quedan en la ubicación elegida al guardarlos.
+
+## Recursos nativos
+
+Se utilizan dos recursos nativos:
+
+1. Notificaciones de Android, con permisos, canales y apertura de la aplicación.
+2. Selector de documentos de Android para guardar reportes PDF.
+
+También se utiliza una aplicación externa compatible para abrir el documento exportado.
+
+## Diseño de las pantallas
+
+- Inicio: saludo y accesos según el rol.
+- Granjas: listado con nombre, ubicación y selección.
+- Silos: tarjetas con código, estado, porcentaje y kilos disponibles.
+- Detalle: pestañas Nivel e Historial.
+- Alertas: filtros Todas, Pendientes y Leídas.
+- Resumen: selección de granja y silo, con pestañas Resumen y Reportes.
+- Registro: tipo de movimiento, cantidad y confirmación.
+- Login: RUT, contraseña y validaciones por campo.
+
+La interfaz utiliza azul como color principal, con colores diferenciados para advertencia y nivel crítico.
 
 ## Verificación del proyecto
 
-Comprobaciones realizadas durante el desarrollo:
+Durante el desarrollo se comprobaron:
 
-- Registro de movimientos e historial después de reparar un registro antiguo con fecha nula.
-- Consulta y actualización automática de Alertas.
-- Recepción de notificaciones y navegación al detalle del silo.
-- Aviso de recuperación a NORMAL.
-- Selección de granja y silo en Resumen y guardado de CSV.
-- Consulta de datos guardados con el backend apagado, durante una sesión abierta.
+- Registro de movimientos y consulta del historial.
+- Actualización automática de alertas.
+- Recepción de notificaciones y apertura del detalle del silo.
+- Avisos de recuperación a NORMAL.
+- Selección de granja y silo para los reportes.
+- Consulta de datos guardados con el backend apagado durante una sesión abierta.
 
-Pruebas pendientes de cierre:
+La última versión incorpora el rediseño de las pantallas, la exportación PDF y el filtro de alertas leídas. Su funcionamiento fue reportado durante el desarrollo; queda pendiente la revisión completa en un celular físico.
 
-- Compilar y verificar la última versión de restauración de sesión.
-- Forzar detención, abrir sin backend y comprobar acceso a datos con la sesión restaurada.
+### Pruebas pendientes en dispositivo físico
+
+- Revisar distribución, tamaños, desplazamiento y teclado.
+- Guardar y abrir PDF de un silo y de todos los silos.
+- Comprobar el contenido y la paginación del PDF.
+- Probar los filtros de alertas y el marcado como leídas.
+- Comprobar la recepción de notificaciones y su navegación.
+- Cerrar y abrir la aplicación para verificar la restauración de sesión.
+- Abrir con el backend apagado y consultar los datos guardados.
 - Cerrar sesión y comprobar que no se restaure al abrir nuevamente.
-- Probar todas las validaciones y los tres roles de forma sistemática.
-- Probar permiso de notificaciones rechazado y cancelación del trabajo al cerrar sesión.
-- Revisar diseño horizontal y distintos tamaños de pantalla.
-- Abrir el CSV y comprobar contenido para una selección individual y todos los silos.
-
-
+- Probar los tres roles y las validaciones de forma sistemática.
+- Probar el permiso de notificaciones rechazado.
+- Comprobar la cancelación de las revisiones al cerrar sesión.
+- Revisar orientación horizontal y distintos tamaños de pantalla.

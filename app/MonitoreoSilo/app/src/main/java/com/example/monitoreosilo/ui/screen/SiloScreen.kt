@@ -2,12 +2,13 @@ package com.example.monitoreosilo.ui.screen
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Agriculture
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -19,7 +20,6 @@ import com.example.monitoreosilo.model.EstadoSilo
 import com.example.monitoreosilo.model.Silo
 import com.example.monitoreosilo.ui.viewmodel.SiloListViewModel
 import java.text.NumberFormat
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 @Composable
@@ -32,95 +32,142 @@ fun SilosScreen(
     val cargando by viewModel.cargando.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
 
-    LaunchedEffect(idGranja) {
+    LaunchedEffect(viewModel, idGranja) {
         viewModel.cargarSilos(idGranja)
     }
 
-    Column(
-        modifier = Modifier.fillMaxSize()
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter
     ) {
-        Column(
-            modifier = Modifier.padding(20.dp),
+        LazyColumn(
+            modifier = Modifier
+                .widthIn(max = 600.dp)
+                .fillMaxSize(),
+            contentPadding = PaddingValues(
+                horizontal = 20.dp,
+                vertical = 24.dp
+            ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
-                text = "Silos de la granja",
-                style = MaterialTheme.typography.headlineMedium
-            )
-
-            Text(
-                text = "Consulta el nivel y estado del alimento.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            AvisoSincronizacion(
-                mensaje = error,
-                cargando = cargando,
-                onReintentar = {
-                    viewModel.cargarSilos(idGranja)
-                },
-                onCerrar = {
-                    viewModel.limpiarError()
-                }
-            )
-
-            OutlinedButton(
-                onClick = {
-                    viewModel.cargarSilos(idGranja)
-                },
-                enabled = !cargando,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = if (cargando) {
-                        "Actualizando…"
-                    } else {
-                        "Actualizar datos"
-                    }
-                )
-            }
-        }
-
-        if (cargando && silos.isNotEmpty()) {
-            LinearProgressIndicator(
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-        ) {
-            if (cargando && silos.isEmpty()) {
-                CircularProgressIndicator(
-                    modifier = Modifier.align(Alignment.Center)
-                )
-            } else if (silos.isEmpty()) {
-                Text(
-                    text = "No hay silos guardados para esta granja.",
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .padding(24.dp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    items(
-                        items = silos,
-                        key = { silo -> silo.id }
-                    ) { silo ->
-                        SiloCard(
-                            silo = silo,
-                            onClick = {
-                                onSiloClick(silo.id)
-                            }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "Silos",
+                            style = MaterialTheme.typography.headlineMedium
+                        )
+
+                        Text(
+                            text = "Consulta el alimento disponible.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+
+                    IconButton(
+                        onClick = {
+                            viewModel.cargarSilos(idGranja)
+                        },
+                        enabled = !cargando
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = "Actualizar silos",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+
+            if (error != null) {
+                item {
+                    AvisoSincronizacion(
+                        mensaje = error,
+                        cargando = cargando,
+                        onReintentar = {
+                            viewModel.cargarSilos(idGranja)
+                        },
+                        onCerrar = {
+                            viewModel.limpiarError()
+                        }
+                    )
+                }
+            }
+
+            if (cargando) {
+                item {
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(MaterialTheme.shapes.small)
+                    )
+                }
+            }
+
+            if (silos.isEmpty()) {
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 48.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = if (cargando) {
+                                    "Cargando silos…"
+                                } else {
+                                    "No hay silos disponibles"
+                                },
+                                style = MaterialTheme.typography.titleMedium
+                            )
+
+                            Text(
+                                text = if (cargando) {
+                                    "Consultando los datos de esta granja."
+                                } else {
+                                    "Actualiza para consultar los datos de esta granja."
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            } else {
+                item {
+                    Text(
+                        text = if (silos.size == 1) {
+                            "1 silo"
+                        } else {
+                            "${silos.size} silos"
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
+                    )
+                }
+
+                items(
+                    items = silos,
+                    key = { silo -> silo.id }
+                ) { silo ->
+                    SiloCard(
+                        silo = silo,
+                        onClick = {
+                            onSiloClick(silo.id)
+                        }
+                    )
                 }
             }
         }
@@ -154,24 +201,28 @@ private fun SiloCard(
 
     val textoEstado = when (silo.estadoSilo) {
         EstadoSilo.NORMAL -> "Normal"
-        EstadoSilo.ADVERTENCIA -> "Reponer pronto"
-        EstadoSilo.CRITICO -> "Nivel crítico"
+        EstadoSilo.ADVERTENCIA -> "Advertencia"
+        EstadoSilo.CRITICO -> "Crítico"
     }
 
-    val proporcion = if (silo.capacidadTotal > 0) {
+    val proporcion = if (
+        silo.capacidadTotal.isFinite() &&
+        silo.capacidadTotal > 0 &&
+        silo.nivelActual.isFinite()
+    ) {
         (silo.nivelActual / silo.capacidadTotal)
-            .takeIf { it.isFinite() }
-            ?.coerceIn(0.0, 1.0)
-            ?.toFloat()
-            ?: 0f
+            .coerceIn(0.0, 1.0)
+            .toFloat()
     } else {
         0f
     }
 
+    val porcentaje = (proporcion * 100).toInt()
+
     val progresoAnimado by animateFloatAsState(
         targetValue = proporcion,
-        animationSpec = tween(durationMillis = 700),
-        label = "Nivel del silo"
+        animationSpec = tween(durationMillis = 500),
+        label = "Nivel del silo ${silo.id}"
     )
 
     val formatoNumero = remember {
@@ -182,62 +233,67 @@ private fun SiloCard(
         }
     }
 
-    val formatoFecha = remember {
-        DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")
-    }
-
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        shape = MaterialTheme.shapes.large,
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(
             containerColor = colores.surface
         ),
-        elevation = CardDefaults.cardElevation(
-            defaultElevation = 2.dp
+        border = BorderStroke(
+            width = 1.dp,
+            color = colores.outlineVariant
         )
     ) {
         Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = silo.codigo,
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f)
+                )
+
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = colores.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    color = fondoEstado
+                    color = fondoEstado,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.weight(1f, fill = false)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Agriculture,
-                        contentDescription = null,
-                        tint = textoSobreFondo,
-                        modifier = Modifier
-                            .padding(12.dp)
-                            .size(26.dp)
+                    Text(
+                        text = textoEstado,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = textoSobreFondo,
+                        modifier = Modifier.padding(
+                            horizontal = 10.dp,
+                            vertical = 5.dp
+                        )
                     )
                 }
 
-                Column(
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(
-                        text = silo.codigo,
-                        style = MaterialTheme.typography.titleLarge
-                    )
-
-                    Text(
-                        text = "Alimento disponible",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colores.onSurfaceVariant
-                    )
-                }
+                Spacer(Modifier.weight(1f))
 
                 Text(
-                    text = "${silo.porcentajeDisponible}%",
-                    style = MaterialTheme.typography.headlineMedium,
+                    text = "$porcentaje%",
+                    style = MaterialTheme.typography.titleLarge,
                     color = colorEstado
                 )
             }
@@ -245,48 +301,16 @@ private fun SiloCard(
             LinearProgressIndicator(
                 progress = { progresoAnimado },
                 color = colorEstado,
-                trackColor = fondoEstado,
+                trackColor = colores.surfaceVariant,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(10.dp)
+                    .height(6.dp)
                     .clip(MaterialTheme.shapes.small)
             )
 
-            Column(
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text(
-                    text = "${formatoNumero.format(silo.nivelActual)} kg",
-                    style = MaterialTheme.typography.titleMedium
-                )
-
-                Text(
-                    text = "Capacidad: " +
-                            "${formatoNumero.format(silo.capacidadTotal)} kg",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colores.onSurfaceVariant
-                )
-            }
-
-            Surface(
-                shape = MaterialTheme.shapes.small,
-                color = fondoEstado
-            ) {
-                Text(
-                    text = textoEstado,
-                    color = textoSobreFondo,
-                    style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.padding(
-                        horizontal = 12.dp,
-                        vertical = 7.dp
-                    )
-                )
-            }
-
             Text(
-                text = "Actualizado: " +
-                        silo.fechaActualizacion.format(formatoFecha),
-                style = MaterialTheme.typography.bodySmall,
+                text = "${formatoNumero.format(silo.nivelActual)} kg disponibles",
+                style = MaterialTheme.typography.bodyMedium,
                 color = colores.onSurfaceVariant
             )
         }

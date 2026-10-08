@@ -9,6 +9,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -18,9 +19,10 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.*
 import androidx.navigation.navArgument
 import com.example.monitoreosilo.model.RolUsuario
+import com.example.monitoreosilo.notificaciones.ProgramadorAlertas
 import com.example.monitoreosilo.ui.screen.*
 import com.example.monitoreosilo.ui.viewmodel.*
-import com.example.monitoreosilo.notificaciones.ProgramadorAlertas
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppNavigation(
@@ -30,6 +32,7 @@ fun AppNavigation(
 ) {
     val navController = rememberNavController()
     val context = LocalContext.current
+    val colores = MaterialTheme.colorScheme
 
     val programadorAlertas = remember(context) {
         ProgramadorAlertas(context.applicationContext)
@@ -39,8 +42,7 @@ fun AppNavigation(
         AppViewModelFactory(context.applicationContext)
     }
 
-    val sesionViewModel: SesionViewModel =
-        viewModel(factory = factory)
+    val sesionViewModel: SesionViewModel = viewModel(factory = factory)
 
     val usuarioActual by
     sesionViewModel.usuarioActual.collectAsStateWithLifecycle()
@@ -55,7 +57,6 @@ fun AppNavigation(
         ) {
             CircularProgressIndicator()
         }
-
         return
     }
 
@@ -70,6 +71,13 @@ fun AppNavigation(
             usuarioActual?.idGranja ?: 0L
         }
 
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route
+
+    val consumirNotificacion by rememberUpdatedState(
+        onNotificacionConsumida
+    )
+
     LaunchedEffect(usuarioActual?.id, idGranjaActiva) {
         val usuario = usuarioActual
 
@@ -83,15 +91,6 @@ fun AppNavigation(
         }
     }
 
-    val backStackEntry by navController.currentBackStackEntryAsState()
-    val currentRoute = backStackEntry?.destination?.route
-
-    val consumirNotificacion by rememberUpdatedState(
-        onNotificacionConsumida
-    )
-
-    // Conservamos el destino hasta que exista una sesión
-    // y el login haya terminado de navegar.
     LaunchedEffect(
         idGranjaNotificacion,
         idSiloNotificacion,
@@ -115,13 +114,11 @@ fun AppNavigation(
             usuario.idGranja == idGranjaDestino ||
                     usuario.rol == RolUsuario.SUPERVISOR
 
-
-        if (puedeVerGranja) {
+        if (puedeVerGranja && idGranjaDestino > 0L) {
             if (usuario.rol == RolUsuario.SUPERVISOR) {
                 granjaElegida = idGranjaDestino
             }
 
-            // Conservamos Alertas como pantalla a la que volver.
             navController.irAPrincipal(AppRoutes.ALERTAS)
 
             val idSiloDestino = idSiloNotificacion
@@ -138,27 +135,6 @@ fun AppNavigation(
         consumirNotificacion()
     }
 
-    val mostrarBarras =
-        usuarioActual != null &&
-                currentRoute != null &&
-                currentRoute != AppRoutes.LOGIN
-
-    val esDetalle =
-        currentRoute == AppRoutes.SILO_DETALLE ||
-                currentRoute == AppRoutes.REGISTRAR_MOVIMIENTO
-
-    val tituloPantalla = when (currentRoute) {
-        AppRoutes.HOME -> "Monitoreo de Silos"
-        AppRoutes.SILOS -> "Silos"
-        AppRoutes.ALERTAS -> "Alertas"
-        AppRoutes.GRANJAS -> "Granjas"
-        AppRoutes.RESUMEN -> "Resumen"
-        AppRoutes.SILO_DETALLE -> "Detalle del silo"
-        AppRoutes.REGISTRAR_MOVIMIENTO -> "Nuevo movimiento"
-        else -> "Monitoreo de Silos"
-    }
-
-    // Si la sesión se pierde, regresar al login.
     LaunchedEffect(usuarioActual?.id, currentRoute) {
         if (
             usuarioActual == null &&
@@ -169,24 +145,60 @@ fun AppNavigation(
                 popUpTo(navController.graph.id) {
                     inclusive = true
                 }
-
                 launchSingleTop = true
             }
         }
     }
 
+    val mostrarBarras =
+        usuarioActual != null &&
+                currentRoute != null &&
+                currentRoute != AppRoutes.LOGIN
+
+    val esDetalle =
+        currentRoute == AppRoutes.SILO_DETALLE ||
+                currentRoute == AppRoutes.REGISTRAR_MOVIMIENTO
+
+    fun cerrarSesion() {
+        programadorAlertas.cancelar()
+        consumirNotificacion()
+        granjaElegida = null
+        sesionViewModel.cerrarSesion()
+
+        navController.navigate(AppRoutes.LOGIN) {
+            popUpTo(navController.graph.id) {
+                inclusive = true
+            }
+            launchSingleTop = true
+        }
+    }
+
     Scaffold(
+        containerColor = colores.background,
         topBar = {
             if (mostrarBarras) {
                 TopAppBar(
                     title = {
-                        Text(tituloPantalla)
+                        Text(
+                            text = "Monitoreo de Silos",
+                            style = MaterialTheme.typography.titleMedium
+                        )
                     },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = colores.surface,
+                        titleContentColor = colores.primary,
+                        navigationIconContentColor = colores.primary,
+                        actionIconContentColor = colores.onSurfaceVariant
+                    ),
                     navigationIcon = {
                         if (esDetalle) {
                             IconButton(
                                 onClick = {
-                                    navController.popBackStack()
+                                    if (!navController.popBackStack()) {
+                                        navController.irAPrincipal(
+                                            AppRoutes.HOME
+                                        )
+                                    }
                                 }
                             ) {
                                 Icon(
@@ -199,20 +211,7 @@ fun AppNavigation(
                     },
                     actions = {
                         IconButton(
-                            onClick = {
-                                programadorAlertas.cancelar()
-                                consumirNotificacion()
-                                granjaElegida = null
-                                sesionViewModel.cerrarSesion()
-
-                                navController.navigate(AppRoutes.LOGIN) {
-                                    popUpTo(navController.graph.id) {
-                                        inclusive = true
-                                    }
-
-                                    launchSingleTop = true
-                                }
-                            }
+                            onClick = { cerrarSesion() }
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Logout,
@@ -224,89 +223,56 @@ fun AppNavigation(
             }
         },
         bottomBar = {
-            if (mostrarBarras) {
-                NavigationBar {
-                    NavigationBarItem(
-                        selected = currentRoute == AppRoutes.HOME,
+            if (mostrarBarras && !esDetalle) {
+                NavigationBar(
+                    containerColor = colores.surface,
+                    tonalElevation = 0.dp
+                ) {
+                    AccesoInferior(
+                        texto = "Inicio",
+                        icono = Icons.Default.Home,
+                        seleccionado = currentRoute == AppRoutes.HOME,
                         onClick = {
                             navController.irAPrincipal(AppRoutes.HOME)
-                        },
-                        icon = {
-                            Icon(
-                                imageVector = Icons.Default.Home,
-                                contentDescription = null
-                            )
-                        },
-                        label = {
-                            Text("Inicio")
                         }
                     )
 
-                    NavigationBarItem(
-                        selected =
-                            currentRoute == AppRoutes.SILOS || esDetalle,
+                    AccesoInferior(
+                        texto = "Silos",
+                        icono = Icons.Default.List,
+                        seleccionado = currentRoute == AppRoutes.SILOS,
                         onClick = {
                             navController.irAPrincipal(AppRoutes.SILOS)
-                        },
-                        icon = {
-                            Icon(
-                                imageVector = Icons.Default.List,
-                                contentDescription = null
-                            )
-                        },
-                        label = {
-                            Text("Silos")
                         }
                     )
 
-                    NavigationBarItem(
-                        selected = currentRoute == AppRoutes.ALERTAS,
+                    AccesoInferior(
+                        texto = "Alertas",
+                        icono = Icons.Default.Notifications,
+                        seleccionado = currentRoute == AppRoutes.ALERTAS,
                         onClick = {
                             navController.irAPrincipal(AppRoutes.ALERTAS)
-                        },
-                        icon = {
-                            Icon(
-                                imageVector = Icons.Default.Notifications,
-                                contentDescription = null
-                            )
-                        },
-                        label = {
-                            Text("Alertas")
                         }
                     )
 
                     if (usuarioActual?.rol == RolUsuario.SUPERVISOR) {
-                        NavigationBarItem(
-                            selected = currentRoute == AppRoutes.GRANJAS,
+                        AccesoInferior(
+                            texto = "Granjas",
+                            icono = Icons.Default.Agriculture,
+                            seleccionado = currentRoute == AppRoutes.GRANJAS,
                             onClick = {
                                 navController.irAPrincipal(AppRoutes.GRANJAS)
-                            },
-                            icon = {
-                                Icon(
-                                    imageVector = Icons.Default.Agriculture,
-                                    contentDescription = null
-                                )
-                            },
-                            label = {
-                                Text("Granjas")
                             }
                         )
                     }
 
                     if (usuarioActual?.rol == RolUsuario.JEFATURA) {
-                        NavigationBarItem(
-                            selected = currentRoute == AppRoutes.RESUMEN,
+                        AccesoInferior(
+                            texto = "Resumen",
+                            icono = Icons.Default.BarChart,
+                            seleccionado = currentRoute == AppRoutes.RESUMEN,
                             onClick = {
                                 navController.irAPrincipal(AppRoutes.RESUMEN)
-                            },
-                            icon = {
-                                Icon(
-                                    imageVector = Icons.Default.BarChart,
-                                    contentDescription = null
-                                )
-                            },
-                            label = {
-                                Text("Resumen")
                             }
                         )
                     }
@@ -327,7 +293,6 @@ fun AppNavigation(
                             popUpTo(AppRoutes.LOGIN) {
                                 inclusive = true
                             }
-
                             launchSingleTop = true
                         }
                     }
@@ -335,19 +300,20 @@ fun AppNavigation(
             }
 
             composable(AppRoutes.HOME) {
-                val inicioViewModel: SiloListViewModel =
-                    viewModel(factory = factory)
-
                 usuarioActual?.let { usuario ->
                     HomeScreen(
                         usuario = usuario,
-                        viewModel = inicioViewModel,
-                        idGranja = idGranjaActiva,
                         onVerSilos = {
                             navController.irAPrincipal(AppRoutes.SILOS)
                         },
                         onVerAlertas = {
                             navController.irAPrincipal(AppRoutes.ALERTAS)
+                        },
+                        onVerGranjas = {
+                            navController.irAPrincipal(AppRoutes.GRANJAS)
+                        },
+                        onVerResumen = {
+                            navController.irAPrincipal(AppRoutes.RESUMEN)
                         }
                     )
                 }
@@ -380,13 +346,13 @@ fun AppNavigation(
                     }
                 )
             ) { entrada ->
-                val idSilo =
-                    entrada.arguments?.getLong("idSilo") ?: 0L
+                val idSilo = entrada.arguments
+                    ?.getLong("idSilo") ?: 0L
 
                 val detailViewModel: SiloDetailViewModel =
                     viewModel(factory = factory)
 
-                if (usuarioActual != null) {
+                if (usuarioActual != null && idSilo > 0L) {
                     SiloDetailScreen(
                         viewModel = detailViewModel,
                         idSilo = idSilo,
@@ -409,21 +375,23 @@ fun AppNavigation(
                     }
                 )
             ) { entrada ->
-                val idSilo =
-                    entrada.arguments?.getLong("idSilo") ?: 0L
+                val idSilo = entrada.arguments
+                    ?.getLong("idSilo") ?: 0L
 
                 val movimientoViewModel: MovimientoViewModel =
                     viewModel(factory = factory)
 
                 usuarioActual?.let { usuario ->
-                    RegistrarMovimientoScreen(
-                        viewModel = movimientoViewModel,
-                        idSilo = idSilo,
-                        idUsuario = usuario.id,
-                        onMovimientoRegistrado = {
-                            navController.popBackStack()
-                        }
-                    )
+                    if (idSilo > 0L) {
+                        RegistrarMovimientoScreen(
+                            viewModel = movimientoViewModel,
+                            idSilo = idSilo,
+                            idUsuario = usuario.id,
+                            onMovimientoRegistrado = {
+                                navController.popBackStack()
+                            }
+                        )
+                    }
                 }
             }
 
@@ -460,8 +428,8 @@ fun AppNavigation(
                         }
                     )
                 } else {
-                    PantallaEnConstruccion(
-                        "Esta sección requiere el rol supervisor"
+                    MensajeAcceso(
+                        "Esta sección requiere el rol supervisor."
                     )
                 }
             }
@@ -476,14 +444,47 @@ fun AppNavigation(
                         idGranja = idGranjaActiva
                     )
                 } else {
-                    Text(
-                        text = "Esta sección requiere el rol jefatura",
-                        modifier = Modifier.padding(24.dp)
+                    MensajeAcceso(
+                        "Esta sección requiere el rol jefatura."
                     )
                 }
             }
         }
     }
+}
+
+@Composable
+private fun RowScope.AccesoInferior(
+    texto: String,
+    icono: ImageVector,
+    seleccionado: Boolean,
+    onClick: () -> Unit
+) {
+    val colores = MaterialTheme.colorScheme
+
+    NavigationBarItem(
+        selected = seleccionado,
+        onClick = onClick,
+        icon = {
+            Icon(
+                imageVector = icono,
+                contentDescription = null
+            )
+        },
+        label = {
+            Text(
+                text = texto,
+                maxLines = 1
+            )
+        },
+        colors = NavigationBarItemDefaults.colors(
+            selectedIconColor = colores.primary,
+            selectedTextColor = colores.primary,
+            indicatorColor = colores.primaryContainer,
+            unselectedIconColor = colores.onSurfaceVariant,
+            unselectedTextColor = colores.onSurfaceVariant
+        )
+    )
 }
 
 private fun NavHostController.irAPrincipal(ruta: String) {
@@ -493,28 +494,22 @@ private fun NavHostController.irAPrincipal(ruta: String) {
         popUpTo(AppRoutes.HOME) {
             inclusive = false
         }
-
         launchSingleTop = true
     }
 }
 
 @Composable
-private fun PantallaEnConstruccion(nombre: String) {
-    Column(
+private fun MensajeAcceso(mensaje: String) {
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+        contentAlignment = Alignment.Center
     ) {
         Text(
-            text = nombre,
-            style = MaterialTheme.typography.headlineSmall
-        )
-
-        Text(
-            text = "(pantalla en construcción)",
-            style = MaterialTheme.typography.bodySmall
+            text = mensaje,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }

@@ -11,62 +11,64 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 private val LightColorScheme = lightColorScheme(
-    primary = Color(0xFF176B47),
+    primary = Color(0xFF245CA6),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFD5F3DF),
-    onPrimaryContainer = Color(0xFF103D29),
+    primaryContainer = Color(0xFFE8F1FC),
+    onPrimaryContainer = Color(0xFF16365E),
 
-    secondary = Color(0xFF52634F),
+    secondary = Color(0xFF52657B),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFDCE8D5),
-    onSecondaryContainer = Color(0xFF253423),
+    secondaryContainer = Color(0xFFE7EDF5),
+    onSecondaryContainer = Color(0xFF25374B),
 
-    tertiary = Color(0xFF775A24),
+    tertiary = Color(0xFF795900),
     onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFFFE5AD),
-    onTertiaryContainer = Color(0xFF493300),
+    tertiaryContainer = Color(0xFFFFE8B3),
+    onTertiaryContainer = Color(0xFF493400),
 
-    background = Color(0xFFF5F8F3),
-    onBackground = Color(0xFF1B211C),
+    background = Color(0xFFF6F8FC),
+    onBackground = Color(0xFF182B43),
 
-    surface = Color(0xFFFCFDF9),
-    onSurface = Color(0xFF1B211C),
-    surfaceVariant = Color(0xFFE2EAE0),
-    onSurfaceVariant = Color(0xFF435044),
+    surface = Color.White,
+    onSurface = Color(0xFF182B43),
+    surfaceVariant = Color(0xFFEDF1F7),
+    onSurfaceVariant = Color(0xFF58677B),
 
-    outline = Color(0xFF738071),
+    outline = Color(0xFF778599),
+    outlineVariant = Color(0xFFDCE3EC),
 
     error = Color(0xFFBA1A1A),
     onError = Color.White,
-    errorContainer = Color(0xFFFFDAD6),
-    onErrorContainer = Color(0xFF410002)
+    errorContainer = Color(0xFFFFE8E5),
+    onErrorContainer = Color(0xFF6B1414)
 )
 
 private val DarkColorScheme = darkColorScheme(
-    primary = Color(0xFF91D5AD),
-    onPrimary = Color(0xFF003921),
-    primaryContainer = Color(0xFF105235),
-    onPrimaryContainer = Color(0xFFD5F3DF),
+    primary = Color(0xFFA8C8FF),
+    onPrimary = Color(0xFF07305F),
+    primaryContainer = Color(0xFF203F67),
+    onPrimaryContainer = Color(0xFFD9E7FF),
 
-    secondary = Color(0xFFBFCDB8),
-    onSecondary = Color(0xFF293626),
-    secondaryContainer = Color(0xFF3F4D3B),
-    onSecondaryContainer = Color(0xFFDCE8D5),
+    secondary = Color(0xFFB9C8DC),
+    onSecondary = Color(0xFF233347),
+    secondaryContainer = Color(0xFF35475D),
+    onSecondaryContainer = Color(0xFFDCE7F5),
 
-    tertiary = Color(0xFFE7C17A),
+    tertiary = Color(0xFFEBC46A),
     onTertiary = Color(0xFF402D00),
-    tertiaryContainer = Color(0xFF5C4310),
-    onTertiaryContainer = Color(0xFFFFE5AD),
+    tertiaryContainer = Color(0xFF5D4500),
+    onTertiaryContainer = Color(0xFFFFE8B3),
 
-    background = Color(0xFF111813),
-    onBackground = Color(0xFFE1E8DE),
+    background = Color(0xFF101722),
+    onBackground = Color(0xFFE0E8F5),
 
-    surface = Color(0xFF171F19),
-    onSurface = Color(0xFFE1E8DE),
-    surfaceVariant = Color(0xFF354137),
-    onSurfaceVariant = Color(0xFFC3CEC0),
+    surface = Color(0xFF171F2C),
+    onSurface = Color(0xFFE0E8F5),
+    surfaceVariant = Color(0xFF303D50),
+    onSurfaceVariant = Color(0xFFBDC9DA),
 
-    outline = Color(0xFF8D9A89),
+    outline = Color(0xFF8997AB),
+    outlineVariant = Color(0xFF3F4C60),
 
     error = Color(0xFFFFB4AB),
     onError = Color(0xFF690005),
@@ -75,11 +77,11 @@ private val DarkColorScheme = darkColorScheme(
 )
 
 private val AppShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(28.dp)
+    extraSmall = RoundedCornerShape(4.dp),
+    small = RoundedCornerShape(8.dp),
+    medium = RoundedCornerShape(12.dp),
+    large = RoundedCornerShape(16.dp),
+    extraLarge = RoundedCornerShape(20.dp)
 )
 
 @Composable

@@ -1,28 +1,33 @@
 package com.example.monitoreosilo.ui.screen
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Agriculture
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.monitoreosilo.model.EstadoSilo
+import com.example.monitoreosilo.model.RolUsuario
 import com.example.monitoreosilo.model.Usuario
 import com.example.monitoreosilo.notificaciones.ProgramadorAlertas
-import com.example.monitoreosilo.ui.viewmodel.SiloListViewModel
-import java.text.NumberFormat
-import java.util.Locale
 
 @Composable
 fun HomeScreen(
     usuario: Usuario,
-    viewModel: SiloListViewModel,
     onVerSilos: () -> Unit,
     onVerAlertas: () -> Unit,
-    idGranja: Long = usuario.idGranja
+    onVerGranjas: () -> Unit,
+    onVerResumen: () -> Unit
 ) {
     val context = LocalContext.current
 
@@ -30,228 +35,168 @@ fun HomeScreen(
         ProgramadorAlertas(context.applicationContext)
     }
 
-    val silos by viewModel.silos.collectAsStateWithLifecycle()
-    val cargando by viewModel.cargando.collectAsStateWithLifecycle()
-    val error by viewModel.error.collectAsStateWithLifecycle()
-
-    val formatoNumero = remember {
-        NumberFormat.getNumberInstance(
-            Locale.forLanguageTag("es-CL")
-        ).apply {
-            maximumFractionDigits = 1
-        }
+    val rol = when (usuario.rol) {
+        RolUsuario.OPERARIO -> "Operario"
+        RolUsuario.SUPERVISOR -> "Supervisor"
+        RolUsuario.JEFATURA -> "Jefatura"
     }
 
-    LaunchedEffect(idGranja) {
-        viewModel.cargarSilos(idGranja)
-    }
-
-    val criticos = silos.count {
-        it.estadoSilo == EstadoSilo.CRITICO
-    }
-
-    val advertencias = silos.count {
-        it.estadoSilo == EstadoSilo.ADVERTENCIA
-    }
-
-    val alimentoTotal = silos.sumOf {
-        it.nivelActual
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter
     ) {
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.primaryContainer
-            )
+        Column(
+            modifier = Modifier
+                .widthIn(max = 600.dp)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp)
         ) {
             Column(
-                modifier = Modifier.padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    text = "Hola, ${usuario.nombre.substringBefore(' ')}",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                    text = "Hola, ${
+                        usuario.nombre.trim().substringBefore(' ')
+                    }",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
 
                 Text(
-                    text = "El estado de la granja seleccionada, a mano.",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                    text = rol,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-        }
 
-        PermisoNotificaciones(
-            onHabilitadas = {
-                programadorAlertas.revisarAhora()
-            }
-        )
-
-        Text(
-            text = "Panorama de la granja",
-            style = MaterialTheme.typography.titleLarge
-        )
-
-        AvisoSincronizacion(
-            mensaje = error,
-            cargando = cargando,
-            onReintentar = {
-                viewModel.cargarSilos(idGranja)
-            },
-            onCerrar = {
-                viewModel.limpiarError()
-            }
-        )
-
-        if (cargando) {
-            LinearProgressIndicator(
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-
-        if (silos.isEmpty()) {
-            Text(
-                text = if (cargando) {
-                    "Buscando los datos de los silos…"
-                } else {
-                    "Todavía no hay datos locales para mostrar. " +
-                            "Actualiza con el servidor disponible."
-                },
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        } else {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxWidth()
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                ResumenInicioCard(
-                    titulo = "Silos",
-                    valor = silos.size.toString(),
-                    modifier = Modifier.weight(1f)
+                Text(
+                    text = "¿Qué quieres consultar?",
+                    style = MaterialTheme.typography.titleMedium
                 )
 
-                ResumenInicioCard(
-                    titulo = "Críticos",
-                    valor = criticos.toString(),
-                    modifier = Modifier.weight(1f),
-                    destacar = criticos > 0
-                )
-            }
-
-            ResumenInicioCard(
-                titulo = "Alimento disponible",
-                valor = "${formatoNumero.format(alimentoTotal)} kg",
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor = if (criticos > 0) {
-                        MaterialTheme.colorScheme.errorContainer
-                    } else {
-                        MaterialTheme.colorScheme.secondaryContainer
+                when (usuario.rol) {
+                    RolUsuario.OPERARIO -> {
+                        AccesoInicio(
+                            titulo = "Ver silos",
+                            descripcion = "Consulta los silos de tu granja.",
+                            icono = Icons.Default.List,
+                            principal = true,
+                            onClick = onVerSilos
+                        )
                     }
-                )
-            ) {
-                Text(
-                    text = when {
-                        criticos > 0 ->
-                            "$criticos silo(s) en nivel crítico. " +
-                                    "Revisa las existencias y coordina la reposición."
 
-                        advertencias > 0 ->
-                            "$advertencias silo(s) en advertencia. " +
-                                    "Conviene programar la reposición."
+                    RolUsuario.SUPERVISOR -> {
+                        AccesoInicio(
+                            titulo = "Ver granjas",
+                            descripcion = "Elige una granja y consulta sus silos.",
+                            icono = Icons.Default.Agriculture,
+                            principal = true,
+                            onClick = onVerGranjas
+                        )
+                    }
 
-                        else ->
-                            "Los silos registrados están en nivel normal."
-                    },
-                    color = if (criticos > 0) {
-                        MaterialTheme.colorScheme.onErrorContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSecondaryContainer
-                    },
-                    modifier = Modifier.padding(20.dp)
+                    RolUsuario.JEFATURA -> {
+                        AccesoInicio(
+                            titulo = "Resumen y reportes",
+                            descripcion = "Consulta existencias y exporta información.",
+                            icono = Icons.Default.BarChart,
+                            principal = true,
+                            onClick = onVerResumen
+                        )
+                    }
+                }
+
+                AccesoInicio(
+                    titulo = "Alertas",
+                    descripcion = "Revisa los avisos de la granja activa.",
+                    icono = Icons.Default.Notifications,
+                    onClick = onVerAlertas
                 )
             }
 
-            Text(
-                text = "Resumen calculado con los datos guardados en el teléfono.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+            HorizontalDivider(
+                color = MaterialTheme.colorScheme.outlineVariant
             )
-        }
 
-        Button(
-            onClick = onVerSilos,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 56.dp)
-        ) {
-            Text("Ver silos")
-        }
-
-        OutlinedButton(
-            onClick = onVerAlertas,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 56.dp)
-        ) {
-            Text("Revisar alertas")
-        }
-
-        TextButton(
-            onClick = {
-                viewModel.cargarSilos(idGranja)
-            },
-            enabled = !cargando,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("Actualizar datos")
+            PermisoNotificaciones(
+                onHabilitadas = {
+                    programadorAlertas.revisarAhora()
+                }
+            )
         }
     }
 }
 
 @Composable
-private fun ResumenInicioCard(
+private fun AccesoInicio(
     titulo: String,
-    valor: String,
-    modifier: Modifier = Modifier,
-    destacar: Boolean = false
+    descripcion: String,
+    icono: ImageVector,
+    principal: Boolean = false,
+    onClick: () -> Unit
 ) {
-    Card(
-        modifier = modifier,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
+    val colores = MaterialTheme.colorScheme
+
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        color = if (principal) {
+            colores.primaryContainer
+        } else {
+            colores.surface
+        },
+        contentColor = colores.onSurface,
+        border = BorderStroke(
+            1.dp,
+            if (principal) {
+                colores.primary.copy(alpha = 0.18f)
+            } else {
+                colores.outlineVariant
+            }
         )
     ) {
-        Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+        Row(
+            modifier = Modifier
+                .heightIn(min = 88.dp)
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Text(
-                text = titulo,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+            Icon(
+                imageVector = icono,
+                contentDescription = null,
+                tint = colores.primary,
+                modifier = Modifier.size(26.dp)
             )
 
-            Text(
-                text = valor,
-                style = MaterialTheme.typography.headlineSmall,
-                color = if (destacar) {
-                    MaterialTheme.colorScheme.error
-                } else {
-                    MaterialTheme.colorScheme.primary
-                }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = titulo,
+                    style = MaterialTheme.typography.titleMedium
+                )
+
+                Text(
+                    text = descripcion,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colores.onSurfaceVariant
+                )
+            }
+
+            Icon(
+                imageVector =
+                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = colores.onSurfaceVariant,
+                modifier = Modifier.size(22.dp)
             )
         }
     }

@@ -1,7 +1,9 @@
 package com.example.monitoreosilo.ui.screen
 
+import android.app.DatePickerDialog
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -9,15 +11,18 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.monitoreosilo.model.EstadoSilo
 import com.example.monitoreosilo.model.TipoMovimiento
 import com.example.monitoreosilo.ui.viewmodel.SiloDetailViewModel
 import java.text.NumberFormat
+import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -31,86 +36,20 @@ fun SiloDetailScreen(
     val historial by viewModel.historial.collectAsStateWithLifecycle()
     val cargando by viewModel.cargando.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
+    val filtroFechas by viewModel.filtroFechas.collectAsStateWithLifecycle()
+    val errorFiltro by viewModel.errorFiltro.collectAsStateWithLifecycle()
 
-    LaunchedEffect(idSilo) {
-        viewModel.cargarDetalle(idSilo)
+    var pestaña by rememberSaveable(idSilo) {
+        mutableStateOf(0)
     }
 
-    val datosSilo = silo
-
-    if (datosSilo == null) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(24.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            if (cargando) {
-                CircularProgressIndicator()
-
-                Spacer(Modifier.height(16.dp))
-
-                Text("Cargando el silo…")
-            } else {
-                Text(
-                    text = "No hay datos locales de este silo.",
-                    style = MaterialTheme.typography.titleMedium
-                )
-
-                Spacer(Modifier.height(16.dp))
-
-                AvisoSincronizacion(
-                    mensaje = error,
-                    cargando = cargando,
-                    onReintentar = {
-                        viewModel.cargarDetalle(idSilo)
-                    },
-                    onCerrar = {
-                        viewModel.limpiarError()
-                    }
-                )
-            }
-        }
-
-        return
+    // 0: cerrado, 1: Desde, 2: Hasta.
+    var calendario by rememberSaveable(idSilo) {
+        mutableStateOf(0)
     }
 
+    val context = LocalContext.current
     val colores = MaterialTheme.colorScheme
-
-    val colorEstado = when (datosSilo.estadoSilo) {
-        EstadoSilo.NORMAL -> colores.primary
-        EstadoSilo.ADVERTENCIA -> colores.tertiary
-        EstadoSilo.CRITICO -> colores.error
-    }
-
-    val fondoEstado = when (datosSilo.estadoSilo) {
-        EstadoSilo.NORMAL -> colores.primaryContainer
-        EstadoSilo.ADVERTENCIA -> colores.tertiaryContainer
-        EstadoSilo.CRITICO -> colores.errorContainer
-    }
-
-    val textoEstado = when (datosSilo.estadoSilo) {
-        EstadoSilo.NORMAL -> "Nivel normal"
-        EstadoSilo.ADVERTENCIA -> "Programar reposición"
-        EstadoSilo.CRITICO -> "Reposición urgente"
-    }
-
-    val proporcion = if (datosSilo.capacidadTotal > 0) {
-        (datosSilo.nivelActual / datosSilo.capacidadTotal)
-            .takeIf { it.isFinite() }
-            ?.coerceIn(0.0, 1.0)
-            ?.toFloat()
-            ?: 0f
-    } else {
-        0f
-    }
-
-    val progreso by animateFloatAsState(
-        targetValue = proporcion,
-        animationSpec = tween(700),
-        label = "Nivel del detalle"
-    )
 
     val formatoNumero = remember {
         NumberFormat.getNumberInstance(
@@ -124,193 +63,471 @@ fun SiloDetailScreen(
         DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        item {
-            Row(
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = datosSilo.codigo,
-                        style = MaterialTheme.typography.headlineMedium
-                    )
+    val formatoDia = remember {
+        DateTimeFormatter.ofPattern("dd/MM/yyyy")
+    }
 
-                    Text(
-                        text = "Detalle del silo",
-                        color = colores.onSurfaceVariant
-                    )
-                }
+    LaunchedEffect(viewModel, idSilo) {
+        viewModel.cargarDetalle(idSilo)
+    }
 
-                IconButton(
-                    onClick = {
-                        viewModel.cargarDetalle(idSilo)
-                    },
-                    enabled = !cargando
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Refresh,
-                        contentDescription = "Actualizar silo"
-                    )
-                }
+    if (calendario != 0) {
+        DisposableEffect(calendario, context, viewModel) {
+            val elegirDesde = calendario == 1
+
+            val inicial = if (elegirDesde) {
+                filtroFechas.desde ?: filtroFechas.hasta ?: LocalDate.now()
+            } else {
+                filtroFechas.hasta ?: filtroFechas.desde ?: LocalDate.now()
             }
-        }
 
-        if (error != null) {
-            item {
-                AvisoSincronizacion(
-                    mensaje = error,
-                    cargando = cargando,
-                    onReintentar = {
-                        viewModel.cargarDetalle(idSilo)
-                    },
-                    onCerrar = {
-                        viewModel.limpiarError()
-                    }
-                )
-            }
-        }
+            val dialogo = DatePickerDialog(
+                context,
+                { _, año, mes, dia ->
+                    val seleccionada = LocalDate.of(año, mes + 1, dia)
 
-        if (cargando) {
-            item {
-                LinearProgressIndicator(
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        }
-
-        item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor = colores.surface
-                )
-            ) {
-                Column(
-                    modifier = Modifier.padding(24.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Text(
-                        text = "Alimento disponible",
-                        style = MaterialTheme.typography.titleMedium
-                    )
-
-                    Text(
-                        text = "${datosSilo.porcentajeDisponible}%",
-                        style = MaterialTheme.typography.displaySmall,
-                        color = colorEstado
-                    )
-
-                    LinearProgressIndicator(
-                        progress = { progreso },
-                        color = colorEstado,
-                        trackColor = fondoEstado,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(12.dp)
-                            .clip(MaterialTheme.shapes.small)
-                    )
-
-                    Text(
-                        text = "${formatoNumero.format(datosSilo.nivelActual)} kg",
-                        style = MaterialTheme.typography.headlineSmall
-                    )
-
-                    Text(
-                        text = "Capacidad total: " +
-                                "${formatoNumero.format(datosSilo.capacidadTotal)} kg",
-                        color = colores.onSurfaceVariant
-                    )
-
-                    Text(
-                        text = textoEstado,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = colorEstado
-                    )
-
-                    Text(
-                        text = "Actualizado: " +
-                                datosSilo.fechaActualizacion.format(formatoFecha),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colores.onSurfaceVariant
-                    )
-                }
-            }
-        }
-
-        item {
-            Button(
-                onClick = onRegistrarMovimiento,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp)
-            ) {
-                Text("Registrar movimiento")
-            }
-        }
-
-        item {
-            Text(
-                text = "Historial de movimientos",
-                style = MaterialTheme.typography.titleLarge
-            )
-        }
-
-        if (historial.isEmpty()) {
-            item {
-                Text(
-                    text = if (cargando) {
-                        "Actualizando historial…"
+                    if (elegirDesde) {
+                        viewModel.cambiarDesde(seleccionada)
                     } else {
-                        "No hay movimientos guardados para este silo."
-                    },
-                    color = colores.onSurfaceVariant
-                )
-            }
-        } else {
-            items(
-                items = historial,
-                key = { movimiento -> movimiento.id }
-            ) { movimiento ->
-                val esCarga =
-                    movimiento.tipoMovimiento == TipoMovimiento.CARGA
+                        viewModel.cambiarHasta(seleccionada)
+                    }
 
-                Card(
+                    calendario = 0
+                },
+                inicial.year,
+                inicial.monthValue - 1,
+                inicial.dayOfMonth
+            )
+
+            dialogo.setTitle(
+                if (elegirDesde) "Fecha desde" else "Fecha hasta"
+            )
+
+            dialogo.setOnDismissListener {
+                calendario = 0
+            }
+
+            dialogo.show()
+
+            onDispose {
+                dialogo.setOnDismissListener(null)
+                dialogo.dismiss()
+            }
+        }
+    }
+
+    val datosSilo = silo?.takeIf { it.id == idSilo }
+
+    val movimientos = historial.filter {
+        it.idSilo == idSilo
+    }
+
+    val filtroActivo =
+        filtroFechas.desde != null || filtroFechas.hasta != null
+
+    val proporcion = datosSilo?.let { datos ->
+        if (
+            datos.capacidadTotal.isFinite() &&
+            datos.capacidadTotal > 0 &&
+            datos.nivelActual.isFinite()
+        ) {
+            (datos.nivelActual / datos.capacidadTotal)
+                .coerceIn(0.0, 1.0)
+                .toFloat()
+        } else {
+            0f
+        }
+    } ?: 0f
+
+    val progreso by animateFloatAsState(
+        targetValue = proporcion,
+        animationSpec = tween(500),
+        label = "Nivel del detalle"
+    )
+
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        LazyColumn(
+            modifier = Modifier
+                .widthIn(max = 600.dp)
+                .fillMaxSize(),
+            contentPadding = PaddingValues(
+                horizontal = 20.dp,
+                vertical = 24.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            item {
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = colores.surface
-                    )
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(
-                        modifier = Modifier.padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
-                            text = etiquetaMovimiento(
-                                movimiento.tipoMovimiento
-                            ),
+                            text = datosSilo?.codigo ?: "Detalle del silo",
+                            style = MaterialTheme.typography.headlineMedium
+                        )
+
+                        Text(
+                            text = "Nivel e historial de alimento",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colores.onSurfaceVariant
+                        )
+                    }
+
+                    IconButton(
+                        onClick = {
+                            viewModel.cargarDetalle(idSilo)
+                        },
+                        enabled = !cargando
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = "Actualizar detalle",
+                            tint = colores.primary
+                        )
+                    }
+                }
+            }
+
+            if (error != null) {
+                item {
+                    AvisoSincronizacion(
+                        mensaje = error,
+                        cargando = cargando,
+                        onReintentar = {
+                            viewModel.cargarDetalle(idSilo)
+                        },
+                        onCerrar = {
+                            viewModel.limpiarError()
+                        }
+                    )
+                }
+            }
+
+            if (cargando) {
+                item {
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(MaterialTheme.shapes.small)
+                    )
+                }
+            }
+
+            if (datosSilo == null) {
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 40.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(
+                            text = if (cargando) {
+                                "Cargando silo…"
+                            } else {
+                                "No hay datos guardados de este silo."
+                            },
                             style = MaterialTheme.typography.titleMedium
                         )
 
-                        Text(
-                            text = "${if (esCarga) "+" else "-"}" +
-                                    "${formatoNumero.format(movimiento.cantidad)} kg",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = if (esCarga) {
-                                colores.primary
-                            } else {
-                                colores.onSurface
+                        if (!cargando) {
+                            Text(
+                                text = "Actualiza el listado de silos y vuelve a abrir el detalle.",
+                                color = colores.onSurfaceVariant
+                            )
+
+                            OutlinedButton(
+                                onClick = {
+                                    viewModel.cargarDetalle(idSilo)
+                                }
+                            ) {
+                                Text("Reintentar")
                             }
+                        }
+                    }
+                }
+            } else {
+                item {
+                    TabRow(
+                        selectedTabIndex = pestaña,
+                        containerColor = colores.background,
+                        contentColor = colores.primary
+                    ) {
+                        Tab(
+                            selected = pestaña == 0,
+                            onClick = { pestaña = 0 },
+                            text = { Text("Nivel") }
                         )
 
+                        Tab(
+                            selected = pestaña == 1,
+                            onClick = { pestaña = 1 },
+                            text = { Text("Historial") }
+                        )
+                    }
+                }
+
+                if (pestaña == 0) {
+                    val colorEstado = when (datosSilo.estadoSilo) {
+                        EstadoSilo.NORMAL -> colores.primary
+                        EstadoSilo.ADVERTENCIA -> colores.tertiary
+                        EstadoSilo.CRITICO -> colores.error
+                    }
+
+                    val fondoEstado = when (datosSilo.estadoSilo) {
+                        EstadoSilo.NORMAL -> colores.primaryContainer
+                        EstadoSilo.ADVERTENCIA -> colores.tertiaryContainer
+                        EstadoSilo.CRITICO -> colores.errorContainer
+                    }
+
+                    val textoSobreFondo = when (datosSilo.estadoSilo) {
+                        EstadoSilo.NORMAL -> colores.onPrimaryContainer
+                        EstadoSilo.ADVERTENCIA -> colores.onTertiaryContainer
+                        EstadoSilo.CRITICO -> colores.onErrorContainer
+                    }
+
+                    val textoEstado = when (datosSilo.estadoSilo) {
+                        EstadoSilo.NORMAL -> "Normal"
+                        EstadoSilo.ADVERTENCIA -> "Advertencia"
+                        EstadoSilo.CRITICO -> "Crítico"
+                    }
+
+                    item {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = MaterialTheme.shapes.medium,
+                            colors = CardDefaults.cardColors(
+                                containerColor = colores.surface
+                            ),
+                            border = BorderStroke(1.dp, colores.outlineVariant)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(24.dp),
+                                verticalArrangement = Arrangement.spacedBy(16.dp)
+                            ) {
+                                Text(
+                                    text = "Alimento disponible",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = colores.onSurfaceVariant
+                                )
+
+                                Text(
+                                    text = "${(proporcion * 100).toInt()}%",
+                                    style = MaterialTheme.typography.displaySmall,
+                                    color = colorEstado
+                                )
+
+                                LinearProgressIndicator(
+                                    progress = { progreso },
+                                    color = colorEstado,
+                                    trackColor = colores.surfaceVariant,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(8.dp)
+                                        .clip(MaterialTheme.shapes.small)
+                                )
+
+                                Text(
+                                    text = "${formatoNumero.format(datosSilo.nivelActual)} kg",
+                                    style = MaterialTheme.typography.headlineSmall
+                                )
+
+                                Text(
+                                    text = "Capacidad total: " +
+                                            "${formatoNumero.format(datosSilo.capacidadTotal)} kg",
+                                    color = colores.onSurfaceVariant
+                                )
+
+                                Surface(
+                                    color = fondoEstado,
+                                    shape = MaterialTheme.shapes.small
+                                ) {
+                                    Text(
+                                        text = textoEstado,
+                                        color = textoSobreFondo,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        modifier = Modifier.padding(
+                                            horizontal = 12.dp,
+                                            vertical = 6.dp
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    item {
                         Text(
-                            text = movimiento.fecha.format(formatoFecha),
+                            text = when (datosSilo.estadoSilo) {
+                                EstadoSilo.NORMAL ->
+                                    "El silo tiene un nivel normal de alimento."
+
+                                EstadoSilo.ADVERTENCIA ->
+                                    "Programa la reposición de alimento."
+
+                                EstadoSilo.CRITICO ->
+                                    "Se necesita reponer alimento con urgencia."
+                            },
+                            color = colorEstado,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+
+                    item {
+                        Button(
+                            onClick = onRegistrarMovimiento,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 52.dp),
+                            shape = MaterialTheme.shapes.small
+                        ) {
+                            Text("Registrar movimiento")
+                        }
+                    }
+
+                    item {
+                        Text(
+                            text = "Última actualización: " +
+                                    datosSilo.fechaActualizacion.format(formatoFecha),
                             style = MaterialTheme.typography.bodySmall,
                             color = colores.onSurfaceVariant
                         )
+                    }
+                } else {
+                    item {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "Filtrar por fecha",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+
+                            OutlinedButton(
+                                onClick = { calendario = 1 },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = MaterialTheme.shapes.small
+                            ) {
+                                Text(
+                                    text = "Desde: " +
+                                            (filtroFechas.desde?.format(formatoDia)
+                                                ?: "Sin límite")
+                                )
+                            }
+
+                            OutlinedButton(
+                                onClick = { calendario = 2 },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = MaterialTheme.shapes.small
+                            ) {
+                                Text(
+                                    text = "Hasta: " +
+                                            (filtroFechas.hasta?.format(formatoDia)
+                                                ?: "Sin límite")
+                                )
+                            }
+
+                            if (errorFiltro != null) {
+                                Text(
+                                    text = errorFiltro.orEmpty(),
+                                    color = colores.error,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+
+                            if (filtroActivo || errorFiltro != null) {
+                                TextButton(
+                                    onClick = {
+                                        viewModel.limpiarFiltroFechas()
+                                    }
+                                ) {
+                                    Text("Limpiar filtro")
+                                }
+                            }
+                        }
+                    }
+
+                    if (movimientos.isEmpty()) {
+                        item {
+                            Text(
+                                text = when {
+                                    cargando -> "Actualizando historial…"
+                                    filtroActivo ->
+                                        "No hay movimientos guardados en este período."
+                                    else ->
+                                        "No hay movimientos guardados para este silo."
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colores.onSurfaceVariant,
+                                modifier = Modifier.padding(vertical = 24.dp)
+                            )
+                        }
+                    } else {
+                        item {
+                            Text(
+                                text = "${movimientos.size} movimiento(s) · " +
+                                        "Más recientes primero",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colores.onSurfaceVariant
+                            )
+                        }
+
+                        items(
+                            items = movimientos,
+                            key = { it.id }
+                        ) { movimiento ->
+                            val esCarga =
+                                movimiento.tipoMovimiento == TipoMovimiento.CARGA
+
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = MaterialTheme.shapes.medium,
+                                colors = CardDefaults.cardColors(
+                                    containerColor = colores.surface
+                                ),
+                                border = BorderStroke(
+                                    1.dp,
+                                    colores.outlineVariant
+                                )
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(18.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = etiquetaMovimiento(
+                                            movimiento.tipoMovimiento
+                                        ),
+                                        style = MaterialTheme.typography.titleMedium
+                                    )
+
+                                    Text(
+                                        text = "${if (esCarga) "+" else "−"}" +
+                                                "${formatoNumero.format(movimiento.cantidad)} kg",
+                                        style = MaterialTheme.typography.titleLarge,
+                                        color = if (esCarga) {
+                                            colores.primary
+                                        } else {
+                                            colores.onSurface
+                                        }
+                                    )
+
+                                    Text(
+                                        text = movimiento.fecha.format(formatoFecha),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colores.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

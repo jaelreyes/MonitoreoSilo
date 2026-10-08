@@ -11,6 +11,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
+enum class FiltroAlertas(val etiqueta: String) {
+    TODAS("Todas"),
+    PENDIENTES("Pendientes"),
+    LEIDAS("Leídas")
+}
+
 class AlertaViewModel(
     private val alertaRepository: AlertaRepository,
     private val siloRepository: SiloRepository
@@ -18,8 +24,8 @@ class AlertaViewModel(
 
     private val _idGranja = MutableStateFlow<Long?>(null)
 
-    private val _soloPendientes = MutableStateFlow(false)
-    val soloPendientes = _soloPendientes.asStateFlow()
+    private val _filtro = MutableStateFlow(FiltroAlertas.TODAS)
+    val filtro = _filtro.asStateFlow()
 
     private val _cargando = MutableStateFlow(false)
     val cargando = _cargando.asStateFlow()
@@ -31,6 +37,7 @@ class AlertaViewModel(
     val marcando = _marcando.asStateFlow()
 
     private var cargaJob: Job? = null
+    private var numeroCarga = 0
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val alertas: StateFlow<List<Alerta>> = _idGranja
@@ -41,12 +48,17 @@ class AlertaViewModel(
                 flowOf(emptyList<Alerta>())
             }
         }
-        .combine(_soloPendientes) { lista, soloPendientes ->
-            if (soloPendientes) {
-                lista.filter { !it.leida }
-            } else {
-                lista
+        .combine(_filtro) { lista, filtro ->
+            val filtradas = when (filtro) {
+                FiltroAlertas.TODAS -> lista
+                FiltroAlertas.PENDIENTES -> lista.filter { !it.leida }
+                FiltroAlertas.LEIDAS -> lista.filter { it.leida }
             }
+
+            filtradas.sortedWith(
+                compareByDescending<Alerta> { it.fecha }
+                    .thenByDescending { it.id }
+            )
         }
         .stateIn(
             scope = viewModelScope,
@@ -55,17 +67,21 @@ class AlertaViewModel(
         )
 
     fun cargarAlertas(idGranja: Long) {
+        if (idGranja <= 0L) return
+
         if (_idGranja.value == idGranja && _cargando.value) {
             return
         }
 
-        _idGranja.value = idGranja
+        numeroCarga++
+        val cargaActual = numeroCarga
+
         cargaJob?.cancel()
+        _idGranja.value = idGranja
+        _cargando.value = true
         _error.value = null
 
         cargaJob = viewModelScope.launch {
-            _cargando.value = true
-
             try {
                 val avisos = mutableListOf<String>()
 
@@ -89,29 +105,28 @@ class AlertaViewModel(
                     )
                 }
 
-                if (_idGranja.value == idGranja) {
+                if (numeroCarga == cargaActual) {
                     _error.value = avisos
                         .takeIf { it.isNotEmpty() }
                         ?.joinToString("\n")
                 }
-
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (_idGranja.value == idGranja) {
+                if (numeroCarga == cargaActual) {
                     _error.value =
                         "No se pudo completar la actualización de las alertas."
                 }
             } finally {
-                if (_idGranja.value == idGranja) {
+                if (numeroCarga == cargaActual) {
                     _cargando.value = false
                 }
             }
         }
     }
 
-    fun cambiarFiltro(soloPendientes: Boolean) {
-        _soloPendientes.value = soloPendientes
+    fun cambiarFiltro(filtro: FiltroAlertas) {
+        _filtro.value = filtro
     }
 
     fun marcarLeida(idAlerta: Long) {
@@ -122,13 +137,16 @@ class AlertaViewModel(
 
         viewModelScope.launch {
             try {
-                val resultado =
-                    alertaRepository.marcarLeida(idAlerta)
+                val resultado = alertaRepository.marcarLeida(idAlerta)
 
                 if (resultado.isFailure) {
                     _error.value = resultado.exceptionOrNull()?.message
-                        ?: "No se pudo marcar la alerta como leída"
+                        ?: "No se pudo marcar la alerta como leída."
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _error.value = "No se pudo marcar la alerta como leída."
             } finally {
                 _marcando.value = _marcando.value - idAlerta
             }
