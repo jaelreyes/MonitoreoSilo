@@ -1,5 +1,6 @@
 package com.example.monitoreosilo.repository
 
+import android.util.Log
 import com.example.monitoreosilo.data.MovimientoDao
 import com.example.monitoreosilo.model.Movimiento
 import com.example.monitoreosilo.model.TipoMovimiento
@@ -11,7 +12,7 @@ import kotlinx.coroutines.flow.Flow
 import org.json.JSONObject
 import java.io.IOException
 import java.time.LocalDateTime
-import android.util.Log
+
 class MovimientoRepository(
     private val movimientoDao: MovimientoDao,
     private val apiService: SiloApiService
@@ -51,7 +52,6 @@ class MovimientoRepository(
         idSilo: Long
     ): Result<Unit> {
         return ejecutar {
-            Log.e("HistorialMovimientos", "Consultando historial del silo $idSilo")
             val response =
                 apiService.obtenerMovimientosPorSilo(idSilo)
 
@@ -79,13 +79,29 @@ class MovimientoRepository(
     }
 
     private fun MovimientoDto.aEntidad(): Movimiento {
+        require(
+            nivelAnterior == null ||
+                    (nivelAnterior.isFinite() && nivelAnterior >= 0)
+        ) {
+            "El servidor devolvió un nivel anterior inválido."
+        }
+
+        require(
+            nivelPosterior == null ||
+                    (nivelPosterior.isFinite() && nivelPosterior >= 0)
+        ) {
+            "El servidor devolvió un nivel posterior inválido."
+        }
+
         return Movimiento(
             id = id,
             idSilo = idSilo,
             tipoMovimiento = TipoMovimiento.valueOf(tipoMovimiento),
             cantidad = cantidad,
             fecha = LocalDateTime.parse(fecha),
-            idUsuario = idUsuario
+            idUsuario = idUsuario,
+            nivelAnterior = nivelAnterior,
+            nivelPosterior = nivelPosterior
         )
     }
 
@@ -115,13 +131,13 @@ class MovimientoRepository(
                     e
                 )
             )
-        }  catch (e: Exception) {
-        Log.e(
-            "HistorialMovimientos",
-            "Falló la operación de movimientos",
-            e
-        )
-        Result.failure(e)
-    }
+        } catch (e: Exception) {
+            Log.e(
+                "HistorialMovimientos",
+                "Falló la operación de movimientos",
+                e
+            )
+            Result.failure(e)
         }
+    }
 }

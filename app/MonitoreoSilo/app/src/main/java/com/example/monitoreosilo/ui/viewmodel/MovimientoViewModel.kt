@@ -26,6 +26,35 @@ class MovimientoViewModel(
     private val _error = MutableStateFlow<String?>(null)
     val error = _error.asStateFlow()
 
+    private val _errorCantidad = MutableStateFlow<String?>(null)
+    val errorCantidad = _errorCantidad.asStateFlow()
+
+    private fun convertirCantidad(texto: String): Double? {
+        return texto
+            .trim()
+            .replace(',', '.')
+            .toDoubleOrNull()
+    }
+
+    fun validarCantidad(cantidadTexto: String): Boolean {
+        val cantidad = convertirCantidad(cantidadTexto)
+
+        _errorCantidad.value = when {
+            cantidadTexto.isBlank() ->
+                "Ingresa la cantidad."
+
+            cantidad == null || !cantidad.isFinite() ->
+                "Ingresa un número válido. Ejemplo: 100,5."
+
+            cantidad <= 0 ->
+                "La cantidad debe ser mayor a cero."
+
+            else -> null
+        }
+
+        return _errorCantidad.value == null
+    }
+
     fun registrarMovimiento(
         idSilo: Long,
         tipo: TipoMovimiento,
@@ -34,11 +63,18 @@ class MovimientoViewModel(
     ) {
         if (_guardando.value) return
 
-        _error.value = null
+        limpiarError()
         _resultado.value = null
 
         if (!cantidad.isFinite() || cantidad <= 0) {
-            _error.value = "La cantidad debe ser mayor a cero"
+            _errorCantidad.value =
+                "La cantidad debe ser un número válido mayor a cero."
+            return
+        }
+
+        if (idSilo <= 0L || idUsuario <= 0L) {
+            _error.value =
+                "No se pudo identificar el silo o el usuario."
             return
         }
 
@@ -58,12 +94,12 @@ class MovimientoViewModel(
 
                 if (respuesta.isFailure) {
                     _error.value = respuesta.exceptionOrNull()?.message
-                        ?: "No se pudo guardar el movimiento"
-
+                        ?: "No se pudo guardar el movimiento."
                     return@launch
                 }
 
-                // El movimiento ya fue guardado en el servidor.
+                // El servidor ya confirmó el guardado.
+                // Una falla al refrescar no debe pedir otro registro.
                 try {
                     movimientoRepository.sincronizarMovimientos(idSilo)
 
@@ -79,12 +115,16 @@ class MovimientoViewModel(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    // Una falla al refrescar no anula el guardado.
-                    // Evitamos que el usuario repita el movimiento.
+                    // El guardado sigue siendo exitoso.
                 }
 
                 _resultado.value = true
-
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _error.value =
+                    "No se pudo completar la solicitud. " +
+                            "Revisa el historial antes de intentar nuevamente."
             } finally {
                 _guardando.value = false
             }
@@ -97,15 +137,13 @@ class MovimientoViewModel(
         cantidadTexto: String,
         idUsuario: Long
     ) {
-        val cantidad = cantidadTexto
-            .trim()
-            .replace(',', '.')
-            .toDoubleOrNull()
+        if (_guardando.value) return
 
-        if (cantidad == null || !cantidad.isFinite() || cantidad <= 0) {
-            _error.value = "Ingresa una cantidad válida mayor a cero"
-            return
-        }
+        _error.value = null
+
+        if (!validarCantidad(cantidadTexto)) return
+
+        val cantidad = convertirCantidad(cantidadTexto) ?: return
 
         registrarMovimiento(
             idSilo = idSilo,
@@ -115,8 +153,14 @@ class MovimientoViewModel(
         )
     }
 
+    fun limpiarErrorCantidad() {
+        _errorCantidad.value = null
+        _error.value = null
+    }
+
     fun limpiarError() {
         _error.value = null
+        _errorCantidad.value = null
     }
 
     fun resetearResultado() {

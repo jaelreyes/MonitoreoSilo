@@ -525,6 +525,37 @@ fun SiloDetailScreen(
                                         style = MaterialTheme.typography.bodySmall,
                                         color = colores.onSurfaceVariant
                                     )
+
+                                    val nivelAnterior = movimiento.nivelAnterior
+                                    val nivelPosterior = movimiento.nivelPosterior
+
+                                    if (nivelAnterior != null && nivelPosterior != null) {
+                                        HorizontalDivider(
+                                            color = colores.outlineVariant
+                                        )
+
+                                        Text(
+                                            text = "Nivel de alimento",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = colores.onSurfaceVariant
+                                        )
+
+                                        Text(
+                                            text = "Antes: ${formatoNumero.format(nivelAnterior)} kg",
+                                            style = MaterialTheme.typography.bodyMedium
+                                        )
+
+                                        Text(
+                                            text = "Después: ${formatoNumero.format(nivelPosterior)} kg",
+                                            style = MaterialTheme.typography.bodyMedium
+                                        )
+                                    } else {
+                                        Text(
+                                            text = "Movimiento antiguo sin niveles registrados.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colores.onSurfaceVariant
+                                        )
+                                    }
                                 }
                             }
                         }

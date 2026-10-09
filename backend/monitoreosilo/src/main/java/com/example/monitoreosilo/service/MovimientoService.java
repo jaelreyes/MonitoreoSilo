@@ -32,7 +32,8 @@ public class MovimientoService {
     @Transactional
     public Movimiento registrar(Movimiento datos) {
 
-        if (datos.getIdSilo() == null
+        if (datos == null
+                || datos.getIdSilo() == null
                 || datos.getIdUsuario() == null
                 || datos.getTipoMovimiento() == null) {
             throw error(
@@ -64,46 +65,50 @@ public class MovimientoService {
                         "El silo no existe"
                 ));
 
-        double capacidad = silo.getCapacidadTotal();
-        double nivelActual = silo.getNivelActual();
+        Double capacidadDato = silo.getCapacidadTotal();
+        Double nivelDato = silo.getNivelActual();
 
-        if (!Double.isFinite(capacidad)
-                || capacidad <= 0
-                || !Double.isFinite(nivelActual)
-                || nivelActual < 0
-                || nivelActual > capacidad) {
+        if (capacidadDato == null
+                || nivelDato == null
+                || !Double.isFinite(capacidadDato)
+                || capacidadDato <= 0
+                || !Double.isFinite(nivelDato)
+                || nivelDato < 0
+                || nivelDato > capacidadDato) {
             throw error(
                     "El silo tiene una capacidad o nivel inválido"
             );
         }
 
-        double nuevoNivel;
+        double capacidad = capacidadDato;
+        double nivelAnterior = nivelDato;
+        double nivelPosterior;
 
         if (datos.getTipoMovimiento() == TipoMovimiento.CARGA) {
-            if (cantidad > capacidad - nivelActual) {
+            if (cantidad > capacidad - nivelAnterior) {
                 throw error(
                         "La carga supera la capacidad disponible"
                 );
             }
 
-            nuevoNivel = nivelActual + cantidad;
+            nivelPosterior = nivelAnterior + cantidad;
         } else {
-            if (cantidad > nivelActual) {
+            if (cantidad > nivelAnterior) {
                 throw error(
                         "No hay suficiente alimento para este movimiento"
                 );
             }
 
-            nuevoNivel = nivelActual - cantidad;
+            nivelPosterior = nivelAnterior - cantidad;
         }
 
         LocalDateTime ahora = LocalDateTime.now();
         EstadoSilo estadoAnterior = silo.getEstadoSilo();
 
-        double porcentaje = (nuevoNivel / capacidad) * 100;
+        double porcentaje = (nivelPosterior / capacidad) * 100;
         EstadoSilo nuevoEstado = calcularEstado(porcentaje);
 
-        silo.setNivelActual(nuevoNivel);
+        silo.setNivelActual(nivelPosterior);
         silo.setEstadoSilo(nuevoEstado);
         silo.setFechaActualizacion(ahora);
 
@@ -116,10 +121,13 @@ public class MovimientoService {
         movimiento.setCantidad(cantidad);
         movimiento.setFecha(ahora);
 
+        // Los niveles se calculan en el servidor.
+        movimiento.setNivelAnterior(nivelAnterior);
+        movimiento.setNivelPosterior(nivelPosterior);
+
         Movimiento guardado =
                 movimientoRepository.save(movimiento);
 
-        // Creamos una alerta únicamente cuando cambia el estado.
         if (nuevoEstado != estadoAnterior) {
             Alerta alerta = new Alerta();
             alerta.setIdSilo(silo.getId());

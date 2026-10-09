@@ -6,5 +6,7 @@ data class MovimientoDto(
     val tipoMovimiento: String,
     val cantidad: Double,
     val fecha: String,
-    val idUsuario: Long
+    val idUsuario: Long,
+    val nivelAnterior: Double? = null,
+    val nivelPosterior: Double? = null
 )

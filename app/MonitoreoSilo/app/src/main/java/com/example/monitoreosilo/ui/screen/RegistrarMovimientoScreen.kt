@@ -5,12 +5,15 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -26,6 +29,7 @@ fun RegistrarMovimientoScreen(
     onMovimientoRegistrado: () -> Unit
 ) {
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
     val colores = MaterialTheme.colorScheme
 
     val programadorAlertas = remember(context) {
@@ -53,6 +57,7 @@ fun RegistrarMovimientoScreen(
     val guardando by viewModel.guardando.collectAsStateWithLifecycle()
     val resultado by viewModel.resultado.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
+    val errorCantidad by viewModel.errorCantidad.collectAsStateWithLifecycle()
 
     val callbackActual by rememberUpdatedState(onMovimientoRegistrado)
 
@@ -104,9 +109,7 @@ fun RegistrarMovimientoScreen(
                     style = MaterialTheme.typography.labelLarge
                 )
 
-                Box(
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                Box(Modifier.fillMaxWidth()) {
                     OutlinedButton(
                         onClick = { menuTipos = true },
                         enabled = !guardando,
@@ -120,9 +123,7 @@ fun RegistrarMovimientoScreen(
 
                     DropdownMenu(
                         expanded = menuTipos,
-                        onDismissRequest = {
-                            menuTipos = false
-                        }
+                        onDismissRequest = { menuTipos = false }
                     ) {
                         TipoMovimiento.entries.forEach { tipo ->
                             DropdownMenuItem(
@@ -160,25 +161,38 @@ fun RegistrarMovimientoScreen(
                 value = cantidadTexto,
                 onValueChange = {
                     cantidadTexto = it
-                    viewModel.limpiarError()
+                    viewModel.limpiarErrorCantidad()
                 },
                 enabled = !guardando,
                 label = { Text("Cantidad") },
                 placeholder = { Text("Ejemplo: 100,5") },
                 suffix = { Text("kg") },
+                isError = errorCantidad != null,
+                trailingIcon = {
+                    if (errorCantidad != null) {
+                        Icon(
+                            imageVector = Icons.Default.ErrorOutline,
+                            contentDescription = "Cantidad inválida",
+                            tint = colores.error
+                        )
+                    }
+                },
                 supportingText = {
-                    Text("Ingresa una cantidad mayor a cero.")
+                    Text(
+                        text = errorCantidad
+                            ?: "Ingresa una cantidad mayor a cero."
+                    )
                 },
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Decimal
                 ),
                 singleLine = true,
                 shape = MaterialTheme.shapes.small,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .animateContentSize()
             )
 
-            // Aquí también pueden aparecer errores de conexión,
-            // capacidad o existencias, no solo de la cantidad.
             if (error != null) {
                 Surface(
                     modifier = Modifier
@@ -187,20 +201,38 @@ fun RegistrarMovimientoScreen(
                     color = colores.errorContainer,
                     shape = MaterialTheme.shapes.small
                 ) {
-                    Text(
-                        text = error.orEmpty(),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colores.onErrorContainer,
-                        modifier = Modifier.padding(16.dp)
-                    )
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ErrorOutline,
+                            contentDescription = null,
+                            tint = colores.onErrorContainer,
+                            modifier = Modifier.size(20.dp)
+                        )
+
+                        Text(
+                            text = error.orEmpty(),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colores.onErrorContainer,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
 
             Button(
                 onClick = {
-                    mostrarConfirmacion = true
+                    focusManager.clearFocus()
+                    viewModel.limpiarError()
+
+                    if (viewModel.validarCantidad(cantidadTexto)) {
+                        mostrarConfirmacion = true
+                    }
                 },
-                enabled = !guardando && cantidadTexto.isNotBlank(),
+                enabled = !guardando,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 52.dp)

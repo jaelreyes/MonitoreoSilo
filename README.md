@@ -31,6 +31,8 @@ Proyecto académico de Desarrollo de Aplicaciones Móviles, DSY1105, basado en e
 - Apertura del último reporte con una aplicación compatible.
 - Consulta de datos previamente guardados mediante Room cuando el backend no está disponible.
 - Interfaz azul con pantallas y tarjetas compactas.
+- Registro del nivel de alimento antes y después de cada movimiento nuevo.
+- Migración de Room de versión 1 a 2, conservando los datos existentes.
 
 ## Roles
 
@@ -91,6 +93,12 @@ Se requiere:
 - Un JDK compatible con el `pom.xml` del backend.
 - MariaDB en ejecución.
 - Una aplicación compatible para abrir los PDF exportados.
+
+Si se utiliza una base existente sin las columnas nivel_anterior y
+nivel_posterior, ejecutar una sola vez el archivo
+backend/monitoreosilo/sql/02_agregar_niveles_movimientos.sql.
+Si ambas columnas ya existen, omitir este paso.
+
 
 ### 1. Descargar el proyecto
 

@@ -8,6 +8,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Agriculture
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
@@ -136,6 +137,15 @@ fun LoginScreen(
                 label = { Text("RUT") },
                 placeholder = { Text("12345678-9") },
                 isError = errorRut != null,
+                trailingIcon = {
+                    if (errorRut != null) {
+                        Icon(
+                            imageVector = Icons.Default.ErrorOutline,
+                            contentDescription = "Revisa el RUT",
+                            tint = colores.error
+                        )
+                    }
+                },
                 supportingText = {
                     if (errorRut != null) {
                         Text(errorRut.orEmpty())
@@ -165,24 +175,37 @@ fun LoginScreen(
                 enabled = !cargando,
                 label = { Text("Contraseña") },
                 trailingIcon = {
-                    IconButton(
-                        onClick = {
-                            mostrarPassword = !mostrarPassword
-                        },
-                        enabled = !cargando
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = if (mostrarPassword) {
-                                Icons.Default.VisibilityOff
-                            } else {
-                                Icons.Default.Visibility
+                        if (errorPassword != null) {
+                            Icon(
+                                imageVector = Icons.Default.ErrorOutline,
+                                contentDescription = "Revisa la contraseña",
+                                tint = colores.error,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+
+                        IconButton(
+                            onClick = {
+                                mostrarPassword = !mostrarPassword
                             },
-                            contentDescription = if (mostrarPassword) {
-                                "Ocultar contraseña"
-                            } else {
-                                "Mostrar contraseña"
-                            }
-                        )
+                            enabled = !cargando
+                        ) {
+                            Icon(
+                                imageVector = if (mostrarPassword) {
+                                    Icons.Default.VisibilityOff
+                                } else {
+                                    Icons.Default.Visibility
+                                },
+                                contentDescription = if (mostrarPassword) {
+                                    "Ocultar contraseña"
+                                } else {
+                                    "Mostrar contraseña"
+                                }
+                            )
+                        }
                     }
                 },
                 visualTransformation = if (mostrarPassword) {
@@ -216,12 +239,25 @@ fun LoginScreen(
                     color = colores.errorContainer,
                     shape = MaterialTheme.shapes.small
                 ) {
-                    Text(
-                        text = errorLogin.orEmpty(),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colores.onErrorContainer,
-                        modifier = Modifier.padding(14.dp)
-                    )
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ErrorOutline,
+                            contentDescription = null,
+                            tint = colores.onErrorContainer,
+                            modifier = Modifier.size(20.dp)
+                        )
+
+                        Text(
+                            text = errorLogin.orEmpty(),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colores.onErrorContainer,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
 
