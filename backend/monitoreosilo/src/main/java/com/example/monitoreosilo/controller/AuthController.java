@@ -2,35 +2,60 @@ package com.example.monitoreosilo.controller;
 
 import com.example.monitoreosilo.model.Usuario;
 import com.example.monitoreosilo.repository.UsuarioRepository;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-        import java.util.Optional;
+import java.util.Locale;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
 
-    @Autowired
-    private UsuarioRepository usuarioRepository;
+    private final UsuarioRepository usuarioRepository;
+
+    public AuthController(UsuarioRepository usuarioRepository) {
+        this.usuarioRepository = usuarioRepository;
+    }
 
     public record LoginRequest(String rut, String password) {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<?> login(@RequestBody LoginRequest request) {
-        Optional<Usuario> encontrado = usuarioRepository.findByRut(request.rut());
-
-        if (encontrado.isEmpty()) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("RUT no encontrado");
+    public ResponseEntity<?> login(
+            @RequestBody LoginRequest request
+    ) {
+        if (request == null
+                || request.rut() == null
+                || request.rut().isBlank()
+                || request.password() == null
+                || request.password().isBlank()) {
+            return ResponseEntity
+                    .status(HttpStatus.BAD_REQUEST)
+                    .body(Map.of(
+                            "message",
+                            "Debes indicar RUT y contraseña"
+                    ));
         }
 
-        Usuario usuario = encontrado.get();
+        String rutNormalizado = request.rut()
+                .trim()
+                .replace(".", "")
+                .toUpperCase(Locale.ROOT);
 
-        if (!usuario.passwordCoincide(request.password())) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Contraseña incorrecta");
+        Usuario usuario = usuarioRepository
+                .findByRut(rutNormalizado)
+                .orElse(null);
+
+        if (usuario == null
+                || !usuario.passwordCoincide(request.password())) {
+            return ResponseEntity
+                    .status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of(
+                            "message",
+                            "RUT o contraseña incorrectos"
+                    ));
         }
 
         return ResponseEntity.ok(usuario);
