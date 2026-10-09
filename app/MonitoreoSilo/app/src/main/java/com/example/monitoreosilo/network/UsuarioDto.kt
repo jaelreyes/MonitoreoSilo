@@ -5,5 +5,6 @@ data class UsuarioDto(
     val rut: String,
     val nombre: String,
     val rol: String,
-    val idGranja: Long
+    val idGranja: Long,
+    val token: String? = null
 )

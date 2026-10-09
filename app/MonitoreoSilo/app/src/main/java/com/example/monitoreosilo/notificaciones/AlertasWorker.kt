@@ -4,7 +4,7 @@ import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.example.monitoreosilo.data.AppDatabase
-import com.example.monitoreosilo.model.EstadoSilo
+import com.example.monitoreosilo.network.CredencialApi
 import com.example.monitoreosilo.network.RetrofitClient
 import com.example.monitoreosilo.repository.AlertaRepository
 import com.example.monitoreosilo.repository.SiloRepository
@@ -13,123 +13,46 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlin.coroutines.coroutineContext
 
-class AlertasWorker(
-    appContext: Context,
-    workerParams: WorkerParameters
-) : CoroutineWorker(appContext, workerParams) {
-
+class AlertasWorker(appContext: Context, workerParams: WorkerParameters) :
+    CoroutineWorker(appContext, workerParams) {
     override suspend fun doWork(): Result {
+        CredencialApi.inicializar(applicationContext)
         val idGranja = inputData.getLong("id_granja", -1L)
-        val token = inputData.getString("token")
-            ?: return Result.failure()
-
-        if (idGranja <= 0L) {
-            return Result.failure()
-        }
-
-        val preferencias = applicationContext.getSharedPreferences(
-            "revision_alertas",
-            Context.MODE_PRIVATE
-        )
-
-        // El programador guardará esta configuración al iniciar sesión
-        // o cambiar de granja, y la borrará al cerrar sesión.
-        fun sigueVigente(): Boolean {
-            return preferencias.getString("token", null) == token &&
-                    preferencias.getLong("id_granja", -1L) == idGranja
-        }
-
-        if (!sigueVigente()) {
-            return Result.success()
-        }
-
+        val tokenRevision = inputData.getString("token") ?: return Result.failure()
+        if (idGranja <= 0L) return Result.failure()
+        val prefs = applicationContext.getSharedPreferences("revision_alertas", Context.MODE_PRIVATE)
+        val sesion = applicationContext.getSharedPreferences("sesion_usuario", Context.MODE_PRIVATE)
+        fun vigente(): Boolean = prefs.getString("token", null) == tokenRevision &&
+            prefs.getLong("id_granja", -1L) == idGranja &&
+            prefs.getLong("id_usuario", -1L) == sesion.getLong("id_usuario", -2L)
+        if (!vigente() || !CredencialApi.disponible()) return Result.success()
         val gestor = GestorNotificaciones(applicationContext)
-
-        if (!gestor.estanHabilitadas()) {
-            return Result.success()
-        }
-
+        if (!gestor.estanHabilitadas()) return Result.success()
         return try {
-            val database = AppDatabase.getInstance(applicationContext)
-            val apiService = RetrofitClient.apiService
-
-            val siloRepository = SiloRepository(
-                database.siloDao(),
-                apiService
-            )
-
-            val alertaRepository = AlertaRepository(
-                database.alertaDao(),
-                apiService
-            )
-
-            val resultadoSilos =
-                siloRepository.sincronizarSilosPorGranja(idGranja)
-
-            if (!sigueVigente()) {
-                return Result.success()
+            val db = AppDatabase.getInstance(applicationContext)
+            val api = RetrofitClient.apiService
+            val silosRepo = SiloRepository(db.siloDao(), api)
+            val alertasRepo = AlertaRepository(db.alertaDao(), api)
+            val resultadoSilos = silosRepo.sincronizarSilosPorGranja(idGranja)
+            if (!vigente() || !CredencialApi.disponible()) return Result.success()
+            if (resultadoSilos.isFailure) return Result.retry()
+            val resultadoAlertas = alertasRepo.sincronizarAlertas()
+            if (!vigente() || !CredencialApi.disponible()) return Result.success()
+            if (resultadoAlertas.isFailure) return Result.retry()
+            val silos = silosRepo.obtenerSilosPorGranja(idGranja).first().associateBy { it.id }
+            val alertas = alertasRepo.obtenerAlertasPorGranja(idGranja).first()
+            val ultimas = alertas.groupBy { it.idSilo }.values.mapNotNull { grupo ->
+                grupo.maxWithOrNull(compareBy({ it.fecha }, { it.id }))
             }
-
-            if (resultadoSilos.isFailure) {
-                return Result.retry()
-            }
-
-            val resultadoAlertas =
-                alertaRepository.sincronizarAlertas()
-
-            if (!sigueVigente()) {
-                return Result.success()
-            }
-
-            if (resultadoAlertas.isFailure) {
-                return Result.retry()
-            }
-
-            val silosPorId = siloRepository
-                .obtenerSilosPorGranja(idGranja)
-                .first()
-                .associateBy { it.id }
-
-            val alertas = alertaRepository
-                .obtenerAlertasPorGranja(idGranja)
-                .first()
-
-            // Consideramos la alerta más reciente de cada silo.
-            // Si ya fue leída, no recuperamos avisos anteriores.
-            val ultimasAlertas = alertas
-                .groupBy { it.idSilo }
-                .values
-                .mapNotNull { grupo ->
-                    grupo.maxWithOrNull(
-                        compareBy({ it.fecha }, { it.id })
-                    )
-                }
-
-            for (alerta in ultimasAlertas) {
+            for (alerta in ultimas) {
                 coroutineContext.ensureActive()
-
-                if (!sigueVigente()) {
-                    return Result.success()
-                }
-
-                val silo = silosPorId[alerta.idSilo] ?: continue
-
-                if (
-                    !alerta.leida &&
-                    silo.estadoSilo == alerta.tipo
-                ) {
-                    gestor.publicar(
-                        alerta = alerta,
-                        idGranja = idGranja
-                    )
-                }
+                if (!vigente() || !CredencialApi.disponible()) return Result.success()
+                val silo = silos[alerta.idSilo] ?: continue
+                if (!alerta.leida && silo.estadoSilo == alerta.tipo)
+                    gestor.publicar(alerta, idGranja)
             }
-
             Result.success()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Result.retry()
-        }
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) { Result.retry() }
     }
 }

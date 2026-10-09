@@ -64,8 +64,16 @@ fun AppNavigation(
         mutableStateOf<Long?>(null)
     }
 
+    val puedeElegirGranja =
+        usuarioActual?.rol == RolUsuario.SUPERVISOR ||
+                usuarioActual?.rol == RolUsuario.JEFATURA
+
+    val puedeRegistrarMovimiento =
+        usuarioActual?.rol == RolUsuario.OPERARIO ||
+                usuarioActual?.rol == RolUsuario.JEFATURA
+
     val idGranjaActiva =
-        if (usuarioActual?.rol == RolUsuario.SUPERVISOR) {
+        if (puedeElegirGranja) {
             granjaElegida ?: usuarioActual?.idGranja ?: 0L
         } else {
             usuarioActual?.idGranja ?: 0L
@@ -112,10 +120,11 @@ fun AppNavigation(
 
         val puedeVerGranja =
             usuario.idGranja == idGranjaDestino ||
-                    usuario.rol == RolUsuario.SUPERVISOR
+                    (usuario.rol == RolUsuario.SUPERVISOR ||
+                            usuario.rol == RolUsuario.JEFATURA)
 
         if (puedeVerGranja && idGranjaDestino > 0L) {
-            if (usuario.rol == RolUsuario.SUPERVISOR) {
+            if (puedeElegirGranja) {
                 granjaElegida = idGranjaDestino
             }
 
@@ -255,7 +264,7 @@ fun AppNavigation(
                         }
                     )
 
-                    if (usuarioActual?.rol == RolUsuario.SUPERVISOR) {
+                    if (puedeElegirGranja) {
                         AccesoInferior(
                             texto = "Granjas",
                             icono = Icons.Default.Agriculture,
@@ -356,6 +365,7 @@ fun AppNavigation(
                     SiloDetailScreen(
                         viewModel = detailViewModel,
                         idSilo = idSilo,
+                        puedeRegistrarMovimiento = puedeRegistrarMovimiento,
                         onRegistrarMovimiento = {
                             navController.navigate(
                                 AppRoutes.registrarMovimiento(idSilo)
@@ -382,7 +392,7 @@ fun AppNavigation(
                     viewModel(factory = factory)
 
                 usuarioActual?.let { usuario ->
-                    if (idSilo > 0L) {
+                    if (idSilo > 0L && puedeRegistrarMovimiento) {
                         RegistrarMovimientoScreen(
                             viewModel = movimientoViewModel,
                             idSilo = idSilo,
@@ -391,6 +401,8 @@ fun AppNavigation(
                                 navController.popBackStack()
                             }
                         )
+                    } else {
+                        MensajeAcceso("No tienes permiso para registrar movimientos.")
                     }
                 }
             }
@@ -418,7 +430,7 @@ fun AppNavigation(
                 val granjaViewModel: GranjaViewModel =
                     viewModel(factory = factory)
 
-                if (usuarioActual?.rol == RolUsuario.SUPERVISOR) {
+                if (puedeElegirGranja) {
                     GranjasScreen(
                         viewModel = granjaViewModel,
                         idGranjaSeleccionada = idGranjaActiva,
@@ -429,7 +441,7 @@ fun AppNavigation(
                     )
                 } else {
                     MensajeAcceso(
-                        "Esta sección requiere el rol supervisor."
+                        "Esta sección requiere el rol supervisor o jefatura."
                     )
                 }
             }

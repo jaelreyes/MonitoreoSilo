@@ -1,43 +1,34 @@
 package com.example.monitoreosilo.controller;
-
 import com.example.monitoreosilo.model.Alerta;
-import com.example.monitoreosilo.repository.AlertaRepository;
-import org.springframework.beans.factory.annotation.Autowired;
+import com.example.monitoreosilo.repository.*;
+import com.example.monitoreosilo.seguridad.AccesoApi;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
-
+import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
-
+import java.util.stream.Collectors;
 @RestController
 @RequestMapping("/api/alertas")
 public class AlertaController {
-
-    @Autowired
-    private AlertaRepository alertaRepository;
-
+    private final AlertaRepository alertas;
+    private final SiloRepository silos;
+    private final AccesoApi acceso;
+    public AlertaController(AlertaRepository alertas, SiloRepository silos, AccesoApi acceso) {
+        this.alertas = alertas; this.silos = silos; this.acceso = acceso;
+    }
+    private List<Alerta> permitidas(List<Alerta> lista) {
+        var ids = silos.findAll().stream().filter(s -> acceso.puedeVerGranja(s.getIdGranja()))
+                .map(s -> s.getId()).collect(Collectors.toSet());
+        return lista.stream().filter(a -> ids.contains(a.getIdSilo())).toList();
+    }
     @GetMapping
-    public List<Alerta> obtenerTodas() {
-        return alertaRepository.findAll();
-    }
-
-    // GET /api/alertas/no-leidas -> para el supervisor, RF6
+    public List<Alerta> obtenerTodas() { return permitidas(alertas.findAll()); }
     @GetMapping("/no-leidas")
-    public List<Alerta> obtenerNoLeidas() {
-        return alertaRepository.findByLeidaFalse();
-    }
-
-    @PostMapping
-    public Alerta crear(@RequestBody Alerta nuevaAlerta) {
-        return alertaRepository.save(nuevaAlerta);
-    }
-
-    // PUT /api/alertas/1/marcar-leida -> marcar una alerta como revisada
+    public List<Alerta> obtenerNoLeidas() { return permitidas(alertas.findByLeidaFalse()); }
     @PutMapping("/{id}/marcar-leida")
     public Alerta marcarLeida(@PathVariable Long id) {
-        Alerta alerta = alertaRepository.findById(id).orElse(null);
-        if (alerta != null) {
-            alerta.setLeida(true);
-            return alertaRepository.save(alerta);
-        }
-        return null;
+        Alerta alerta = alertas.findById(id).orElseThrow(() ->
+                new ResponseStatusException(HttpStatus.NOT_FOUND, "La alerta no existe"));
+        acceso.exigirSilo(alerta.getIdSilo()); alerta.setLeida(true); return alertas.save(alerta);
     }
 }

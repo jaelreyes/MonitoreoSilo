@@ -1,63 +1,47 @@
 package com.example.monitoreosilo.controller;
-
 import com.example.monitoreosilo.model.Usuario;
+import com.example.monitoreosilo.model.Encriptador;
+import java.nio.charset.StandardCharsets;
 import com.example.monitoreosilo.repository.UsuarioRepository;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
+import com.example.monitoreosilo.seguridad.SesionesApi;
+import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
-
-import java.util.Locale;
-import java.util.Map;
-
+import java.util.*;
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
-
-    private final UsuarioRepository usuarioRepository;
-
-    public AuthController(UsuarioRepository usuarioRepository) {
-        this.usuarioRepository = usuarioRepository;
+    private final UsuarioRepository usuarios;
+    private final SesionesApi sesiones;
+    public AuthController(UsuarioRepository usuarios, SesionesApi sesiones) {
+        this.usuarios = usuarios; this.sesiones = sesiones;
     }
-
-    public record LoginRequest(String rut, String password) {
-    }
-
+    public record LoginRequest(String rut, String password) {}
+    public record LoginResponse(Long id, String rut, String nombre, String rol,
+                                Long idGranja, String token) {}
     @PostMapping("/login")
-    public ResponseEntity<?> login(
-            @RequestBody LoginRequest request
-    ) {
-        if (request == null
-                || request.rut() == null
-                || request.rut().isBlank()
-                || request.password() == null
-                || request.password().isBlank()) {
-            return ResponseEntity
-                    .status(HttpStatus.BAD_REQUEST)
-                    .body(Map.of(
-                            "message",
-                            "Debes indicar RUT y contraseña"
-                    ));
+    public ResponseEntity<?> login(@RequestBody LoginRequest request) {
+        if (request == null || request.rut() == null || request.rut().isBlank()
+                || request.password() == null || request.password().isBlank())
+            return ResponseEntity.badRequest().body(Map.of("message", "Debes indicar RUT y contraseña"));
+        String rut = request.rut().trim().replace(".", "").toUpperCase(Locale.ROOT);
+        Usuario u = usuarios.findByRut(rut).orElse(null);
+        if (u == null || !u.passwordCoincide(request.password()))
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("message", "RUT o contraseña incorrectos"));
+        if (u.getRol() == null || u.getIdGranja() == null)
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(Map.of("message", "El usuario no tiene rol o granja configurados"));
+        if (!Encriptador.esBcrypt(u.getPassword())
+                && request.password().getBytes(StandardCharsets.UTF_8).length <= 72) {
+            u.asignarPassword(request.password());
+            usuarios.save(u);
         }
-
-        String rutNormalizado = request.rut()
-                .trim()
-                .replace(".", "")
-                .toUpperCase(Locale.ROOT);
-
-        Usuario usuario = usuarioRepository
-                .findByRut(rutNormalizado)
-                .orElse(null);
-
-        if (usuario == null
-                || !usuario.passwordCoincide(request.password())) {
-            return ResponseEntity
-                    .status(HttpStatus.UNAUTHORIZED)
-                    .body(Map.of(
-                            "message",
-                            "RUT o contraseña incorrectos"
-                    ));
-        }
-
-        return ResponseEntity.ok(usuario);
+        return ResponseEntity.ok(new LoginResponse(u.getId(), u.getRut(), u.getNombre(),
+                u.getRol().name(), u.getIdGranja(), sesiones.crear(u.getId())));
+    }
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(@RequestHeader("Authorization") String cabecera) {
+        if (cabecera.startsWith("Bearer ")) sesiones.revocar(cabecera.substring(7));
+        return ResponseEntity.noContent().build();
     }
 }

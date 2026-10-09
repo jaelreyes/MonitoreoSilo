@@ -1,45 +1,23 @@
 package com.example.monitoreosilo.controller;
-
 import com.example.monitoreosilo.model.Usuario;
-import com.example.monitoreosilo.repository.UsuarioRepository;
-import org.springframework.beans.factory.annotation.Autowired;
+import com.example.monitoreosilo.seguridad.AccesoApi;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
-
-import java.util.List;
-
+import org.springframework.web.server.ResponseStatusException;
+import java.util.*;
 @RestController
 @RequestMapping("/api/usuarios")
 public class UsuarioController {
-
-    @Autowired
-    private UsuarioRepository usuarioRepository;
-
+    private final AccesoApi acceso;
+    public UsuarioController(AccesoApi acceso) { this.acceso = acceso; }
     @GetMapping
-    public List<Usuario> obtenerTodos() {
-        return usuarioRepository.findAll();
-    }
-
+    public List<Usuario> obtenerTodos() { return List.of(acceso.usuario()); }
     @GetMapping("/{id}")
     public Usuario obtenerPorId(@PathVariable Long id) {
-        return usuarioRepository.findById(id).orElse(null);
+        Usuario u = acceso.usuario();
+        if (!Objects.equals(u.getId(), id))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Solo puedes consultar tu usuario");
+        return u;
     }
-
-    @PostMapping
-    public Usuario crear(@RequestBody Usuario nuevoUsuario) {
-        if (nuevoUsuario.getPassword() != null) {
-            nuevoUsuario.asignarPassword(nuevoUsuario.getPassword());
-        }
-        return usuarioRepository.save(nuevoUsuario);
-    }
-
-    @PutMapping("/{id}")
-    public Usuario actualizar(@PathVariable Long id, @RequestBody Usuario datosActualizados) {
-        datosActualizados.setId(id);
-        return usuarioRepository.save(datosActualizados);
-    }
-
-    @DeleteMapping("/{id}")
-    public void eliminar(@PathVariable Long id) {
-        usuarioRepository.deleteById(id);
-    }
+    // La app no tiene administración de usuarios: no se exponen escrituras.
 }

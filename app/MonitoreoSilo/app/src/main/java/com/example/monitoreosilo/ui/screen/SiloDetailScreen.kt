@@ -30,7 +30,8 @@ import java.util.Locale
 fun SiloDetailScreen(
     viewModel: SiloDetailViewModel,
     idSilo: Long,
-    onRegistrarMovimiento: () -> Unit
+    onRegistrarMovimiento: () -> Unit,
+    puedeRegistrarMovimiento: Boolean = false
 ) {
     val silo by viewModel.silo.collectAsStateWithLifecycle()
     val historial by viewModel.historial.collectAsStateWithLifecycle()
@@ -381,15 +382,17 @@ fun SiloDetailScreen(
                         )
                     }
 
-                    item {
-                        Button(
-                            onClick = onRegistrarMovimiento,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 52.dp),
-                            shape = MaterialTheme.shapes.small
-                        ) {
-                            Text("Registrar movimiento")
+                    if (puedeRegistrarMovimiento) {
+                        item {
+                            Button(
+                                onClick = onRegistrarMovimiento,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 52.dp),
+                                shape = MaterialTheme.shapes.small
+                            ) {
+                                Text("Registrar movimiento")
+                            }
                         }
                     }
 

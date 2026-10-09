@@ -1,48 +1,25 @@
 package com.example.monitoreosilo.controller;
-
 import com.example.monitoreosilo.model.Silo;
 import com.example.monitoreosilo.repository.SiloRepository;
-import org.springframework.beans.factory.annotation.Autowired;
+import com.example.monitoreosilo.seguridad.AccesoApi;
 import org.springframework.web.bind.annotation.*;
-
 import java.util.List;
-
 @RestController
 @RequestMapping("/api/silos")
 public class SiloController {
-
-    @Autowired
-    private SiloRepository siloRepository;
-
+    private final SiloRepository silos;
+    private final AccesoApi acceso;
+    public SiloController(SiloRepository silos, AccesoApi acceso) {
+        this.silos = silos; this.acceso = acceso;
+    }
     @GetMapping
     public List<Silo> obtenerTodos() {
-        return siloRepository.findAll();
+        return silos.findAll().stream().filter(s -> acceso.puedeVerGranja(s.getIdGranja())).toList();
     }
-
     @GetMapping("/{id}")
-    public Silo obtenerPorId(@PathVariable Long id) {
-        return siloRepository.findById(id).orElse(null);
-    }
-
-    // GET /api/silos/granja/1 -> todos los silos de una granja específica
+    public Silo obtenerPorId(@PathVariable Long id) { return acceso.exigirSilo(id); }
     @GetMapping("/granja/{idGranja}")
     public List<Silo> obtenerPorGranja(@PathVariable Long idGranja) {
-        return siloRepository.findByIdGranja(idGranja);
-    }
-
-    @PostMapping
-    public Silo crear(@RequestBody Silo nuevoSilo) {
-        return siloRepository.save(nuevoSilo);
-    }
-
-    @PutMapping("/{id}")
-    public Silo actualizar(@PathVariable Long id, @RequestBody Silo datosActualizados) {
-        datosActualizados.setId(id);
-        return siloRepository.save(datosActualizados);
-    }
-
-    @DeleteMapping("/{id}")
-    public void eliminar(@PathVariable Long id) {
-        siloRepository.deleteById(id);
+        acceso.exigirGranja(idGranja); return silos.findByIdGranja(idGranja);
     }
 }
