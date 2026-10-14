@@ -1,6 +1,8 @@
 package com.example.monitoreosilo.ui.navigation
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
@@ -11,9 +13,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.launch
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.*
@@ -22,6 +26,8 @@ import com.example.monitoreosilo.model.RolUsuario
 import com.example.monitoreosilo.notificaciones.ProgramadorAlertas
 import com.example.monitoreosilo.ui.screen.*
 import com.example.monitoreosilo.ui.viewmodel.*
+
+private const val RUTA_CONFIRMAR_MOVIMIENTO = "confirmar_movimiento/{idSilo}"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -33,6 +39,11 @@ fun AppNavigation(
     val navController = rememberNavController()
     val context = LocalContext.current
     val colores = MaterialTheme.colorScheme
+    val configuracion = LocalConfiguration.current
+    val horizontal = configuracion.screenWidthDp > configuracion.screenHeightDp
+    val mensajes = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    var guardandoMovimiento by remember { mutableStateOf(false) }
 
     val programadorAlertas = remember(context) {
         ProgramadorAlertas(context.applicationContext)
@@ -46,6 +57,14 @@ fun AppNavigation(
 
     val usuarioActual by
     sesionViewModel.usuarioActual.collectAsStateWithLifecycle()
+
+    val sesionVencida by
+    sesionViewModel.sesionVencida.collectAsStateWithLifecycle()
+
+    // Cada usuario empieza con un menú cerrado, incluida la vuelta al login.
+    val drawerState = key(usuarioActual?.id) {
+        rememberDrawerState(DrawerValue.Closed)
+    }
 
     val restaurandoSesion by
     sesionViewModel.restaurandoSesion.collectAsStateWithLifecycle()
@@ -166,7 +185,8 @@ fun AppNavigation(
 
     val esDetalle =
         currentRoute == AppRoutes.SILO_DETALLE ||
-                currentRoute == AppRoutes.REGISTRAR_MOVIMIENTO
+                currentRoute == AppRoutes.REGISTRAR_MOVIMIENTO ||
+                currentRoute == RUTA_CONFIRMAR_MOVIMIENTO
 
     fun cerrarSesion() {
         programadorAlertas.cancelar()
@@ -182,283 +202,455 @@ fun AppNavigation(
         }
     }
 
-    Scaffold(
-        containerColor = colores.background,
-        topBar = {
+    DrawerConSesion(
+        activo = mostrarBarras && !sesionVencida,
+        drawerState = drawerState,
+        gesturesEnabled = mostrarBarras && !esDetalle,
+        drawerContent = {
             if (mostrarBarras) {
-                TopAppBar(
-                    title = {
-                        Text(
-                            text = "Monitoreo de Silos",
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = colores.surface,
-                        titleContentColor = colores.primary,
-                        navigationIconContentColor = colores.primary,
-                        actionIconContentColor = colores.onSurfaceVariant
-                    ),
-                    navigationIcon = {
-                        if (esDetalle) {
-                            IconButton(
+                ModalDrawerSheet(modifier = Modifier.widthIn(max = 320.dp)) {
+                    Column(
+                        modifier = Modifier.fillMaxHeight().verticalScroll(rememberScrollState()).padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text("Monitoreo de Silos", style = MaterialTheme.typography.titleLarge,
+                            color = colores.primary, modifier = Modifier.padding(vertical = 12.dp))
+                        Text(usuarioActual?.nombre.orEmpty(), style = MaterialTheme.typography.titleMedium)
+                        Text(when (usuarioActual?.rol) {
+                            RolUsuario.OPERARIO -> "Operario"
+                            RolUsuario.SUPERVISOR -> "Supervisor"
+                            RolUsuario.JEFATURA -> "Jefatura"
+                            else -> ""
+                        }, color = colores.onSurfaceVariant)
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
+                        val opciones = buildList {
+                            add(Triple(AppRoutes.HOME, "Inicio", Icons.Default.Home))
+                            add(Triple(AppRoutes.SILOS, "Silos", Icons.Default.List))
+                            add(Triple(AppRoutes.ALERTAS, "Alertas", Icons.Default.Notifications))
+                            if (puedeElegirGranja) add(Triple(AppRoutes.GRANJAS, "Granjas", Icons.Default.Agriculture))
+                            if (usuarioActual?.rol == RolUsuario.JEFATURA)
+                                add(Triple(AppRoutes.RESUMEN, "Resumen y reportes", Icons.Default.BarChart))
+                        }
+                        opciones.forEach { (ruta, etiqueta, icono) ->
+                            NavigationDrawerItem(
+                                selected = currentRoute == ruta,
+                                label = { Text(etiqueta) },
+                                icon = { Icon(icono, contentDescription = null) },
                                 onClick = {
-                                    if (!navController.popBackStack()) {
-                                        navController.irAPrincipal(
-                                            AppRoutes.HOME
-                                        )
+                                    scope.launch {
+                                        drawerState.close()
+                                        navController.irAPrincipal(ruta)
                                     }
                                 }
-                            ) {
-                                Icon(
-                                    imageVector =
-                                        Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = "Volver"
-                                )
-                            }
-                        }
-                    },
-                    actions = {
-                        IconButton(
-                            onClick = { cerrarSesion() }
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Logout,
-                                contentDescription = "Cerrar sesión"
                             )
                         }
-                    }
-                )
-            }
-        },
-        bottomBar = {
-            if (mostrarBarras && !esDetalle) {
-                NavigationBar(
-                    containerColor = colores.surface,
-                    tonalElevation = 0.dp
-                ) {
-                    AccesoInferior(
-                        texto = "Inicio",
-                        icono = Icons.Default.Home,
-                        seleccionado = currentRoute == AppRoutes.HOME,
-                        onClick = {
-                            navController.irAPrincipal(AppRoutes.HOME)
-                        }
-                    )
-
-                    AccesoInferior(
-                        texto = "Silos",
-                        icono = Icons.Default.List,
-                        seleccionado = currentRoute == AppRoutes.SILOS,
-                        onClick = {
-                            navController.irAPrincipal(AppRoutes.SILOS)
-                        }
-                    )
-
-                    AccesoInferior(
-                        texto = "Alertas",
-                        icono = Icons.Default.Notifications,
-                        seleccionado = currentRoute == AppRoutes.ALERTAS,
-                        onClick = {
-                            navController.irAPrincipal(AppRoutes.ALERTAS)
-                        }
-                    )
-
-                    if (puedeElegirGranja) {
-                        AccesoInferior(
-                            texto = "Granjas",
-                            icono = Icons.Default.Agriculture,
-                            seleccionado = currentRoute == AppRoutes.GRANJAS,
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
+                        NavigationDrawerItem(
+                            selected = false,
+                            label = { Text("Cerrar sesión") },
+                            icon = { Icon(Icons.Default.Logout, contentDescription = null) },
                             onClick = {
-                                navController.irAPrincipal(AppRoutes.GRANJAS)
-                            }
-                        )
-                    }
-
-                    if (usuarioActual?.rol == RolUsuario.JEFATURA) {
-                        AccesoInferior(
-                            texto = "Resumen",
-                            icono = Icons.Default.BarChart,
-                            seleccionado = currentRoute == AppRoutes.RESUMEN,
-                            onClick = {
-                                navController.irAPrincipal(AppRoutes.RESUMEN)
+                                scope.launch {
+                                    drawerState.close()
+                                    cerrarSesion()
+                                }
                             }
                         )
                     }
                 }
             }
         }
-    ) { innerPadding ->
-        NavHost(
-            navController = navController,
-            startDestination = AppRoutes.LOGIN,
-            modifier = Modifier.padding(innerPadding)
-        ) {
-            composable(AppRoutes.LOGIN) {
-                LoginScreen(
-                    viewModel = sesionViewModel,
-                    onLoginExitoso = {
-                        navController.navigate(AppRoutes.HOME) {
-                            popUpTo(AppRoutes.LOGIN) {
-                                inclusive = true
-                            }
-                            launchSingleTop = true
-                        }
-                    }
-                )
-            }
-
-            composable(AppRoutes.HOME) {
-                usuarioActual?.let { usuario ->
-                    HomeScreen(
-                        usuario = usuario,
-                        onVerSilos = {
-                            navController.irAPrincipal(AppRoutes.SILOS)
-                        },
-                        onVerAlertas = {
-                            navController.irAPrincipal(AppRoutes.ALERTAS)
-                        },
-                        onVerGranjas = {
-                            navController.irAPrincipal(AppRoutes.GRANJAS)
-                        },
-                        onVerResumen = {
-                            navController.irAPrincipal(AppRoutes.RESUMEN)
-                        }
-                    )
-                }
-            }
-
-            composable(AppRoutes.SILOS) {
-                val siloViewModel: SiloListViewModel =
-                    viewModel(factory = factory)
-
-                if (usuarioActual != null) {
-                    SilosScreen(
-                        viewModel = siloViewModel,
-                        idGranja = idGranjaActiva,
-                        onSiloClick = { idSilo ->
-                            navController.navigate(
-                                AppRoutes.siloDetalle(idSilo)
+    ) {
+        Scaffold(
+            snackbarHost = { SnackbarHost(mensajes) },
+            containerColor = colores.background,
+            topBar = {
+                if (mostrarBarras) {
+                    if (horizontal) {
+                        Surface(
+                            color = colores.surface,
+                            modifier = Modifier.windowInsetsPadding(
+                                WindowInsets.safeDrawing.only(
+                                    WindowInsetsSides.Top + WindowInsetsSides.Horizontal
+                                )
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                launchSingleTop = true
+                                IconButton(
+                                    enabled = !guardandoMovimiento,
+                                    onClick = {
+                                        if (esDetalle) {
+                                            if (!navController.popBackStack()) navController.irAPrincipal(AppRoutes.HOME)
+                                        } else scope.launch { drawerState.open() }
+                                    }
+                                ) {
+                                    Icon(
+                                        imageVector = if (esDetalle) Icons.AutoMirrored.Filled.ArrowBack else Icons.Default.Menu,
+                                        contentDescription = if (esDetalle) "Volver" else "Abrir menú",
+                                        tint = colores.primary
+                                    )
+                                }
+                                Text(
+                                    text = "Monitoreo de Silos",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = colores.primary,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(onClick = { cerrarSesion() }) {
+                                    Icon(Icons.Default.Logout, contentDescription = "Cerrar sesión", tint = colores.primary)
+                                }
                             }
                         }
-                    )
-                }
-            }
-
-            composable(
-                route = AppRoutes.SILO_DETALLE,
-                arguments = listOf(
-                    navArgument("idSilo") {
-                        type = NavType.LongType
-                    }
-                )
-            ) { entrada ->
-                val idSilo = entrada.arguments
-                    ?.getLong("idSilo") ?: 0L
-
-                val detailViewModel: SiloDetailViewModel =
-                    viewModel(factory = factory)
-
-                if (usuarioActual != null && idSilo > 0L) {
-                    SiloDetailScreen(
-                        viewModel = detailViewModel,
-                        idSilo = idSilo,
-                        puedeRegistrarMovimiento = puedeRegistrarMovimiento,
-                        onRegistrarMovimiento = {
-                            navController.navigate(
-                                AppRoutes.registrarMovimiento(idSilo)
-                            ) {
-                                launchSingleTop = true
-                            }
-                        }
-                    )
-                }
-            }
-
-            composable(
-                route = AppRoutes.REGISTRAR_MOVIMIENTO,
-                arguments = listOf(
-                    navArgument("idSilo") {
-                        type = NavType.LongType
-                    }
-                )
-            ) { entrada ->
-                val idSilo = entrada.arguments
-                    ?.getLong("idSilo") ?: 0L
-
-                val movimientoViewModel: MovimientoViewModel =
-                    viewModel(factory = factory)
-
-                usuarioActual?.let { usuario ->
-                    if (idSilo > 0L && puedeRegistrarMovimiento) {
-                        RegistrarMovimientoScreen(
-                            viewModel = movimientoViewModel,
-                            idSilo = idSilo,
-                            idUsuario = usuario.id,
-                            onMovimientoRegistrado = {
-                                navController.popBackStack()
+                    } else {
+                        TopAppBar(
+                            title = {
+                                Text(
+                                    text = "Monitoreo de Silos",
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                            },
+                            colors = TopAppBarDefaults.topAppBarColors(
+                                containerColor = colores.surface,
+                                titleContentColor = colores.primary,
+                                navigationIconContentColor = colores.primary,
+                                actionIconContentColor = colores.onSurfaceVariant
+                            ),
+                            navigationIcon = {
+                                if (esDetalle) {
+                                    IconButton(
+                                        enabled = !guardandoMovimiento,
+                                        onClick = {
+                                            if (!navController.popBackStack()) {
+                                                navController.irAPrincipal(
+                                                    AppRoutes.HOME
+                                                )
+                                            }
+                                        }
+                                    ) {
+                                        Icon(
+                                            imageVector =
+                                                Icons.AutoMirrored.Filled.ArrowBack,
+                                            contentDescription = "Volver"
+                                        )
+                                    }
+                                } else {
+                                    IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                                        Icon(Icons.Default.Menu, contentDescription = "Abrir menú")
+                                    }
+                                }
+                            },
+                            actions = {
+                                IconButton(
+                                    onClick = { cerrarSesion() }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Logout,
+                                        contentDescription = "Cerrar sesión"
+                                    )
+                                }
                             }
                         )
-                    } else {
-                        MensajeAcceso("No tienes permiso para registrar movimientos.")
+                    }
+                }
+            },
+            bottomBar = {
+                if (mostrarBarras && !esDetalle && !horizontal) {
+                    NavigationBar(
+                        containerColor = colores.surface,
+                        tonalElevation = 0.dp
+                    ) {
+                        AccesoInferior(
+                            texto = "Inicio",
+                            icono = Icons.Default.Home,
+                            seleccionado = currentRoute == AppRoutes.HOME,
+                            onClick = {
+                                navController.irAPrincipal(AppRoutes.HOME)
+                            }
+                        )
+
+                        AccesoInferior(
+                            texto = "Silos",
+                            icono = Icons.Default.List,
+                            seleccionado = currentRoute == AppRoutes.SILOS,
+                            onClick = {
+                                navController.irAPrincipal(AppRoutes.SILOS)
+                            }
+                        )
+
+                        AccesoInferior(
+                            texto = "Alertas",
+                            icono = Icons.Default.Notifications,
+                            seleccionado = currentRoute == AppRoutes.ALERTAS,
+                            onClick = {
+                                navController.irAPrincipal(AppRoutes.ALERTAS)
+                            }
+                        )
+
+                        if (puedeElegirGranja) {
+                            AccesoInferior(
+                                texto = "Granjas",
+                                icono = Icons.Default.Agriculture,
+                                seleccionado = currentRoute == AppRoutes.GRANJAS,
+                                onClick = {
+                                    navController.irAPrincipal(AppRoutes.GRANJAS)
+                                }
+                            )
+                        }
+
+                        if (usuarioActual?.rol == RolUsuario.JEFATURA) {
+                            AccesoInferior(
+                                texto = "Resumen",
+                                icono = Icons.Default.BarChart,
+                                seleccionado = currentRoute == AppRoutes.RESUMEN,
+                                onClick = {
+                                    navController.irAPrincipal(AppRoutes.RESUMEN)
+                                }
+                            )
+                        }
                     }
                 }
             }
+        ) { innerPadding ->
+            Row(modifier = Modifier.padding(innerPadding).fillMaxSize()) {
+                Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    if (!sesionVencida) {
+                        NavHost(
+                            navController = navController,
+                            startDestination = AppRoutes.LOGIN,
+                            modifier = Modifier.weight(1f).fillMaxWidth()
+                        ) {
+                            composable(AppRoutes.LOGIN) {
+                                LoginScreen(
+                                    viewModel = sesionViewModel,
+                                    onLoginExitoso = {
+                                        navController.navigate(AppRoutes.HOME) {
+                                            popUpTo(AppRoutes.LOGIN) {
+                                                inclusive = true
+                                            }
+                                            launchSingleTop = true
+                                        }
+                                    }
+                                )
+                            }
 
-            composable(AppRoutes.ALERTAS) {
-                val alertaViewModel: AlertaViewModel =
-                    viewModel(factory = factory)
+                            composable(AppRoutes.HOME) {
+                                usuarioActual?.let { usuario ->
+                                    HomeScreen(
+                                        usuario = usuario,
+                                        onVerSilos = {
+                                            navController.irAPrincipal(AppRoutes.SILOS)
+                                        },
+                                        onVerAlertas = {
+                                            navController.irAPrincipal(AppRoutes.ALERTAS)
+                                        },
+                                        onVerGranjas = {
+                                            navController.irAPrincipal(AppRoutes.GRANJAS)
+                                        },
+                                        onVerResumen = {
+                                            navController.irAPrincipal(AppRoutes.RESUMEN)
+                                        }
+                                    )
+                                }
+                            }
 
-                if (usuarioActual != null) {
-                    AlertasScreen(
-                        viewModel = alertaViewModel,
-                        idGranja = idGranjaActiva,
-                        onSiloClick = { idSilo ->
-                            navController.navigate(
-                                AppRoutes.siloDetalle(idSilo)
-                            ) {
-                                launchSingleTop = true
+                            composable(AppRoutes.SILOS) {
+                                val granjaViewModel: GranjaViewModel = viewModel(factory = factory)
+                                val granjas by granjaViewModel.granjas.collectAsStateWithLifecycle()
+                                val errorGranjas by granjaViewModel.error.collectAsStateWithLifecycle()
+                                val cargandoGranjas by granjaViewModel.cargando.collectAsStateWithLifecycle()
+                                LaunchedEffect(granjaViewModel, usuarioActual?.id) {
+                                    if (usuarioActual != null) granjaViewModel.cargarGranjas()
+                                }
+                                val siloViewModel: SiloListViewModel =
+                                    viewModel(factory = factory)
+
+                                if (usuarioActual != null) {
+                                    SilosScreen(
+                                        viewModel = siloViewModel,
+                                        idGranja = idGranjaActiva,
+                                        granjas = granjas,
+                                        errorGranjas = errorGranjas,
+                                        cargandoGranjas = cargandoGranjas,
+                                        onActualizarGranjas = { granjaViewModel.cargarGranjas() },
+                                        onCerrarErrorGranjas = { granjaViewModel.limpiarError() },
+                                        puedeElegirGranja = puedeElegirGranja,
+                                        onSeleccionarGranja = { idGranja ->
+                                            if (puedeElegirGranja) granjaElegida = idGranja
+                                        },
+                                        onSiloClick = { idSilo ->
+                                            navController.navigate(
+                                                AppRoutes.siloDetalle(idSilo)
+                                            ) {
+                                                launchSingleTop = true
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+
+                            composable(
+                                route = AppRoutes.SILO_DETALLE,
+                                arguments = listOf(
+                                    navArgument("idSilo") {
+                                        type = NavType.LongType
+                                    }
+                                )
+                            ) { entrada ->
+                                val idSilo = entrada.arguments
+                                    ?.getLong("idSilo") ?: 0L
+
+                                val detailViewModel: SiloDetailViewModel =
+                                    viewModel(factory = factory)
+
+                                if (usuarioActual != null && idSilo > 0L) {
+                                    SiloDetailScreen(
+                                        viewModel = detailViewModel,
+                                        idSilo = idSilo,
+                                        puedeRegistrarMovimiento = puedeRegistrarMovimiento,
+                                        onRegistrarMovimiento = {
+                                            navController.navigate(
+                                                AppRoutes.registrarMovimiento(idSilo)
+                                            ) {
+                                                launchSingleTop = true
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+
+                            composable(
+                                route = AppRoutes.REGISTRAR_MOVIMIENTO,
+                                arguments = listOf(
+                                    navArgument("idSilo") {
+                                        type = NavType.LongType
+                                    }
+                                )
+                            ) { entrada ->
+                                val idSilo = entrada.arguments
+                                    ?.getLong("idSilo") ?: 0L
+
+                                val movimientoViewModel: MovimientoViewModel =
+                                    viewModel(factory = factory)
+
+                                usuarioActual?.let { usuario ->
+                                    if (idSilo > 0L && puedeRegistrarMovimiento) {
+                                        RegistrarMovimientoScreen(
+                                            viewModel = movimientoViewModel,
+                                            idSilo = idSilo,
+                                            idUsuario = usuario.id,
+                                            onConfirmarMovimiento = {
+                                                navController.navigate("confirmar_movimiento/$idSilo") {
+                                                    launchSingleTop = true
+                                                }
+                                            }
+                                        )
+                                    } else {
+                                        MensajeAcceso("No tienes permiso para registrar movimientos.")
+                                    }
+                                }
+                            }
+
+                            composable(
+                                route = RUTA_CONFIRMAR_MOVIMIENTO,
+                                arguments = listOf(navArgument("idSilo") { type = NavType.LongType })
+                            ) { entrada ->
+                                val idSilo = entrada.arguments?.getLong("idSilo") ?: 0L
+                                val formularioEntry = remember(entrada) {
+                                    navController.getBackStackEntry(AppRoutes.registrarMovimiento(idSilo))
+                                }
+                                val movimientoViewModel: MovimientoViewModel = viewModel(
+                                    viewModelStoreOwner = formularioEntry, factory = factory
+                                )
+                                val guardando by movimientoViewModel.guardando.collectAsStateWithLifecycle()
+                                SideEffect { guardandoMovimiento = guardando }
+                                DisposableEffect(entrada) { onDispose { guardandoMovimiento = false } }
+                                if (usuarioActual != null && puedeRegistrarMovimiento && idSilo > 0L) {
+                                    ConfirmarMovimientoScreen(
+                                        viewModel = movimientoViewModel,
+                                        onVolverEditar = { navController.popBackStack() },
+                                        onMovimientoRegistrado = {
+                                            val codigo = movimientoViewModel.silo.value
+                                                ?.takeIf { it.id == idSilo }?.codigo ?: "silo #$idSilo"
+                                            if (!navController.popBackStack(AppRoutes.siloDetalle(idSilo), false)) {
+                                                navController.navigate(AppRoutes.siloDetalle(idSilo)) {
+                                                    popUpTo(AppRoutes.HOME) { inclusive = false }
+                                                    launchSingleTop = true
+                                                }
+                                            }
+                                            scope.launch {
+                                                mensajes.showSnackbar("Movimiento registrado en $codigo.",
+                                                    withDismissAction = true, duration = SnackbarDuration.Short)
+                                            }
+                                        }
+                                    )
+                                } else {
+                                    MensajeAcceso("No tienes permiso para registrar movimientos.")
+                                }
+                            }
+
+                            composable(AppRoutes.ALERTAS) {
+                                val alertaViewModel: AlertaViewModel =
+                                    viewModel(factory = factory)
+
+                                if (usuarioActual != null) {
+                                    AlertasScreen(
+                                        viewModel = alertaViewModel,
+                                        idGranja = idGranjaActiva,
+                                        puedeElegirGranja = puedeElegirGranja,
+                                        onSeleccionarGranja = { idGranja ->
+                                            if (puedeElegirGranja) granjaElegida = idGranja
+                                        },
+                                        onSiloClick = { idSilo ->
+                                            navController.navigate(
+                                                AppRoutes.siloDetalle(idSilo)
+                                            ) {
+                                                launchSingleTop = true
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+
+                            composable(AppRoutes.GRANJAS) {
+                                val granjaViewModel: GranjaViewModel =
+                                    viewModel(factory = factory)
+
+                                if (puedeElegirGranja) {
+                                    GranjasScreen(
+                                        viewModel = granjaViewModel,
+                                        idGranjaSeleccionada = idGranjaActiva,
+                                        onSeleccionarGranja = { idGranja ->
+                                            granjaElegida = idGranja
+                                            navController.irAPrincipal(AppRoutes.SILOS)
+                                        }
+                                    )
+                                } else {
+                                    MensajeAcceso(
+                                        "Esta sección requiere el rol supervisor o jefatura."
+                                    )
+                                }
+                            }
+
+                            composable(AppRoutes.RESUMEN) {
+                                val resumenViewModel: ResumenViewModel =
+                                    viewModel(factory = factory)
+
+                                if (usuarioActual?.rol == RolUsuario.JEFATURA) {
+                                    ResumenScreen(
+                                        viewModel = resumenViewModel,
+                                        idGranja = idGranjaActiva
+                                    )
+                                } else {
+                                    MensajeAcceso(
+                                        "Esta sección requiere el rol jefatura."
+                                    )
+                                }
                             }
                         }
-                    )
-                }
-            }
-
-            composable(AppRoutes.GRANJAS) {
-                val granjaViewModel: GranjaViewModel =
-                    viewModel(factory = factory)
-
-                if (puedeElegirGranja) {
-                    GranjasScreen(
-                        viewModel = granjaViewModel,
-                        idGranjaSeleccionada = idGranjaActiva,
-                        onSeleccionarGranja = { idGranja ->
-                            granjaElegida = idGranja
-                            navController.irAPrincipal(AppRoutes.SILOS)
-                        }
-                    )
-                } else {
-                    MensajeAcceso(
-                        "Esta sección requiere el rol supervisor o jefatura."
-                    )
-                }
-            }
-
-            composable(AppRoutes.RESUMEN) {
-                val resumenViewModel: ResumenViewModel =
-                    viewModel(factory = factory)
-
-                if (usuarioActual?.rol == RolUsuario.JEFATURA) {
-                    ResumenScreen(
-                        viewModel = resumenViewModel,
-                        idGranja = idGranjaActiva
-                    )
-                } else {
-                    MensajeAcceso(
-                        "Esta sección requiere el rol jefatura."
-                    )
+                    }
                 }
             }
         }
@@ -523,5 +715,26 @@ private fun MensajeAcceso(mensaje: String) {
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+    }
+}
+
+// En login no se compone el Drawer: ninguna capa modal intercepta sus toques.
+@Composable
+private fun DrawerConSesion(
+    activo: Boolean,
+    drawerState: DrawerState,
+    gesturesEnabled: Boolean,
+    drawerContent: @Composable () -> Unit,
+    content: @Composable () -> Unit
+) {
+    if (activo) {
+        ModalNavigationDrawer(
+            drawerState = drawerState,
+            gesturesEnabled = gesturesEnabled,
+            drawerContent = drawerContent,
+            content = content
+        )
+    } else {
+        content()
     }
 }

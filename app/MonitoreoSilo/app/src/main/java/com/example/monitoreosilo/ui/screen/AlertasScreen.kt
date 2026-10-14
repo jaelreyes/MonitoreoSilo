@@ -9,13 +9,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircleOutline
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextAlign
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -32,9 +34,18 @@ import java.time.format.DateTimeFormatter
 fun AlertasScreen(
     viewModel: AlertaViewModel,
     idGranja: Long,
-    onSiloClick: (Long) -> Unit
+    onSiloClick: (Long) -> Unit,
+    puedeElegirGranja: Boolean = false,
+    onSeleccionarGranja: (Long) -> Unit = {}
 ) {
-    val alertas by viewModel.alertas.collectAsStateWithLifecycle()
+    val granjas by viewModel.granjas.collectAsStateWithLifecycle()
+    var menuGranjas by remember(idGranja) { mutableStateOf(false) }
+    val seleccionarGranja by rememberUpdatedState(onSeleccionarGranja)
+    val detalles by viewModel.detalles.collectAsStateWithLifecycle()
+    val avisos = detalles.filter { it.idGranja == idGranja }
+    val nombreGranja = granjas.firstOrNull { it.id == idGranja }?.nombre
+        ?: avisos.firstOrNull()?.nombreGranja ?: "Granja #$idGranja"
+    val alertas = avisos.map { it.alerta }
     val cargando by viewModel.cargando.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
     val filtro by viewModel.filtro.collectAsStateWithLifecycle()
@@ -102,6 +113,53 @@ fun AlertasScreen(
                             contentDescription = "Actualizar alertas",
                             tint = colores.primary
                         )
+                    }
+                }
+            }
+
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Granja", style = MaterialTheme.typography.labelLarge)
+                    if (puedeElegirGranja) {
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(
+                                onClick = { menuGranjas = true },
+                                enabled = granjas.isNotEmpty(),
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = MaterialTheme.shapes.small
+                            ) {
+                                Text(nombreGranja, modifier = Modifier.weight(1f))
+                                Icon(
+                                    imageVector = Icons.Default.ArrowDropDown,
+                                    contentDescription = null
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = menuGranjas,
+                                onDismissRequest = { menuGranjas = false }
+                            ) {
+                                granjas.sortedBy { it.nombre }.forEach { granja ->
+                                    DropdownMenuItem(
+                                        text = { Text(granja.nombre) },
+                                        onClick = {
+                                            menuGranjas = false
+                                            if (granja.id != idGranja) {
+                                                seleccionarGranja(granja.id)
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                        if (granjas.isEmpty()) {
+                            Text(
+                                text = "Actualiza para cargar las granjas disponibles.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colores.onSurfaceVariant
+                            )
+                        }
+                    } else {
+                        Text(nombreGranja, style = MaterialTheme.typography.titleMedium)
                     }
                 }
             }
@@ -206,17 +264,20 @@ fun AlertasScreen(
             } else {
                 item {
                     Text(
-                        text = "Más recientes primero",
+                        text = "${alertas.size} aviso(s) · Más recientes primero",
                         style = MaterialTheme.typography.labelLarge,
                         color = colores.onSurfaceVariant
                     )
                 }
 
                 items(
-                    items = alertas,
-                    key = { alerta -> alerta.id }
-                ) { alerta ->
+                    items = avisos,
+                    key = { detalle -> detalle.alerta.id }
+                ) { detalle ->
+                    val alerta = detalle.alerta
                     AlertaCard(
+                        nombreGranja = detalle.nombreGranja,
+                        codigoSilo = detalle.codigoSilo,
                         alerta = alerta,
                         guardando = alerta.id in marcando,
                         onVerSilo = {
@@ -234,121 +295,136 @@ fun AlertasScreen(
 
 @Composable
 private fun AlertaCard(
+    nombreGranja: String,
+    codigoSilo: String,
     alerta: Alerta,
     guardando: Boolean,
     onVerSilo: () -> Unit,
     onMarcarLeida: () -> Unit
 ) {
     val colores = MaterialTheme.colorScheme
-
-    val titulo = when (alerta.tipo) {
-        EstadoSilo.CRITICO -> "Nivel crítico"
-        EstadoSilo.ADVERTENCIA -> "Reposición recomendada"
-        EstadoSilo.NORMAL -> "Nivel normal recuperado"
+    val escalaTexto = LocalDensity.current.fontScale
+    val etiqueta = when (alerta.tipo) {
+        EstadoSilo.CRITICO -> "Crítico"
+        EstadoSilo.ADVERTENCIA -> "Advertencia"
+        EstadoSilo.NORMAL -> "Nivel normal"
     }
-
-    val colorEstado = when (alerta.tipo) {
-        EstadoSilo.CRITICO -> colores.error
-        EstadoSilo.ADVERTENCIA -> colores.tertiary
-        EstadoSilo.NORMAL -> colores.primary
+    val fondoEstado = when (alerta.tipo) {
+        EstadoSilo.CRITICO -> colores.errorContainer
+        EstadoSilo.ADVERTENCIA -> colores.tertiaryContainer
+        EstadoSilo.NORMAL -> colores.primaryContainer
     }
-
+    val textoEstado = when (alerta.tipo) {
+        EstadoSilo.CRITICO -> colores.onErrorContainer
+        EstadoSilo.ADVERTENCIA -> colores.onTertiaryContainer
+        EstadoSilo.NORMAL -> colores.onPrimaryContainer
+    }
     val formatoFecha = remember {
-        DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")
+        DateTimeFormatter.ofPattern("dd/MM/yyyy · HH:mm")
     }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(
-            containerColor = colores.surface
-        ),
+        colors = CardDefaults.cardColors(containerColor = colores.surface),
         border = BorderStroke(1.dp, colores.outlineVariant)
     ) {
         Column(
-            modifier = Modifier.padding(18.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Icon(
-                    imageVector = if (alerta.tipo == EstadoSilo.NORMAL) {
-                        Icons.Default.CheckCircleOutline
-                    } else {
-                        Icons.Default.WarningAmber
-                    },
-                    contentDescription = null,
-                    tint = colorEstado,
-                    modifier = Modifier.size(22.dp)
-                )
-
-                Text(
-                    text = titulo,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = colorEstado,
-                    modifier = Modifier.weight(1f)
-                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = nombreGranja,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colores.onSurfaceVariant
+                    )
+                    Text(
+                        text = codigoSilo,
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                }
+                Surface(
+                    color = fondoEstado,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.width((112f * escalaTexto.coerceAtMost(1.5f)).dp)
+                ) {
+                    Text(
+                        text = etiqueta,
+                        textAlign = TextAlign.Center,
+                        color = textoEstado,
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
             }
 
             Text(
                 text = alerta.mensaje,
                 style = MaterialTheme.typography.bodyMedium
             )
-
             Text(
                 text = alerta.fecha.format(formatoFecha),
                 style = MaterialTheme.typography.bodySmall,
                 color = colores.onSurfaceVariant
             )
 
-            Text(
-                text = if (alerta.leida) "Leída" else "Pendiente",
-                style = MaterialTheme.typography.labelMedium,
-                color = if (alerta.leida) {
-                    colores.onSurfaceVariant
-                } else {
-                    colores.primary
-                }
-            )
+            HorizontalDivider(color = colores.outlineVariant)
 
-            Column(
-                horizontalAlignment = Alignment.Start
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 TextButton(
                     onClick = onVerSilo,
-                    contentPadding = PaddingValues(horizontal = 8.dp)
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
                 ) {
                     Text("Ver silo")
                 }
-
                 if (!alerta.leida) {
                     TextButton(
                         onClick = onMarcarLeida,
                         enabled = !guardando,
-                        contentPadding = PaddingValues(horizontal = 8.dp)
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
                     ) {
                         if (guardando) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(16.dp),
                                 strokeWidth = 2.dp
                             )
-
-                            Spacer(Modifier.width(8.dp))
-
-                            Text("Guardando…")
-                        } else {
-                            Icon(
-                                imageVector = Icons.Default.CheckCircleOutline,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-
                             Spacer(Modifier.width(6.dp))
-
-                            Text("Marcar como leída")
                         }
+                        Text(if (guardando) "Guardando…" else "Marcar leída")
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CheckCircleOutline,
+                            contentDescription = null,
+                            tint = colores.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "Leída",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = colores.onSurfaceVariant
+                        )
                     }
                 }
             }
