@@ -4,6 +4,9 @@ import android.app.DatePickerDialog
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import com.example.monitoreosilo.ui.viewmodel.FiltroTipoHistorial
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -37,6 +40,8 @@ fun SiloDetailScreen(
     val historial by viewModel.historial.collectAsStateWithLifecycle()
     val cargando by viewModel.cargando.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
+    val ultimaSincronizacion by viewModel.ultimaSincronizacion.collectAsStateWithLifecycle()
+    val filtroTipo by viewModel.filtroTipo.collectAsStateWithLifecycle()
     val filtroFechas by viewModel.filtroFechas.collectAsStateWithLifecycle()
     val errorFiltro by viewModel.errorFiltro.collectAsStateWithLifecycle()
 
@@ -124,7 +129,8 @@ fun SiloDetailScreen(
     }
 
     val filtroActivo =
-        filtroFechas.desde != null || filtroFechas.hasta != null
+        filtroFechas.desde != null || filtroFechas.hasta != null ||
+            filtroTipo != FiltroTipoHistorial.TODOS
 
     val proporcion = datosSilo?.let { datos ->
         if (
@@ -194,6 +200,10 @@ fun SiloDetailScreen(
                         )
                     }
                 }
+            }
+
+            item {
+                EstadoSincronizacion(cargando, error, ultimaSincronizacion)
             }
 
             if (error != null) {
@@ -409,6 +419,20 @@ fun SiloDetailScreen(
                         Column(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
+                            Text("Tipo de movimiento", style = MaterialTheme.typography.titleMedium)
+                            Row(
+                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                FiltroTipoHistorial.entries.forEach { opcion ->
+                                    FilterChip(
+                                        selected = filtroTipo == opcion,
+                                        onClick = { viewModel.cambiarTipo(opcion) },
+                                        label = { Text(opcion.etiqueta) }
+                                    )
+                                }
+                            }
+
                             Text(
                                 text = "Filtrar por fecha",
                                 style = MaterialTheme.typography.titleMedium
@@ -449,10 +473,10 @@ fun SiloDetailScreen(
                             if (filtroActivo || errorFiltro != null) {
                                 TextButton(
                                     onClick = {
-                                        viewModel.limpiarFiltroFechas()
+                                        viewModel.limpiarFiltros()
                                     }
                                 ) {
-                                    Text("Limpiar filtro")
+                                    Text("Limpiar filtros")
                                 }
                             }
                         }
@@ -464,7 +488,7 @@ fun SiloDetailScreen(
                                 text = when {
                                     cargando -> "Actualizando historial…"
                                     filtroActivo ->
-                                        "No hay movimientos guardados en este período."
+                                        "No hay movimientos que coincidan con los filtros."
                                     else ->
                                         "No hay movimientos guardados para este silo."
                                 },
