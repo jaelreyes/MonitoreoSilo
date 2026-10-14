@@ -2,12 +2,19 @@ package com.example.monitoreosilo.ui.screen
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
+import com.example.monitoreosilo.R
+import androidx.compose.material.icons.filled.PersonOutline
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Agriculture
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -43,6 +50,8 @@ fun LoginScreen(
     var mostrarPassword by remember {
         mutableStateOf(false)
     }
+
+    var mostrarAyudaAcceso by rememberSaveable { mutableStateOf(false) }
 
     val usuarioActual by viewModel.usuarioActual.collectAsStateWithLifecycle()
     val cargando by viewModel.cargando.collectAsStateWithLifecycle()
@@ -88,44 +97,51 @@ fun LoginScreen(
                     horizontal = 24.dp,
                     vertical = 32.dp
                 ),
-            verticalArrangement = Arrangement.spacedBy(20.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Column(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Surface(
-                    color = colores.primaryContainer,
-                    shape = MaterialTheme.shapes.medium
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Agriculture,
-                        contentDescription = null,
-                        tint = colores.onPrimaryContainer,
-                        modifier = Modifier
-                            .padding(14.dp)
-                            .size(32.dp)
-                    )
-                }
+                Image(
+                    painter = painterResource(R.drawable.silos_login),
+                    contentDescription = "Silos de alimento junto a un galpón avícola",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxWidth().height(145.dp)
+                        .clip(MaterialTheme.shapes.medium)
+                )
 
                 Text(
                     text = "Monitoreo de Silos",
-                    style = MaterialTheme.typography.headlineMedium,
+                    style = MaterialTheme.typography.headlineSmall,
                     color = colores.primary
                 )
 
                 Text(
-                    text = "Ingresa para consultar y registrar el alimento.",
+                    text = "Control de alimento por granja y silo",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colores.onSurfaceVariant
                 )
             }
 
-            Spacer(Modifier.height(4.dp))
-
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.large,
+                colors = CardDefaults.cardColors(containerColor = colores.surface),
+                border = BorderStroke(1.dp, colores.outlineVariant),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
             Text(
                 text = "Iniciar sesión",
                 style = MaterialTheme.typography.titleLarge
             )
+
+            Text("Ingresa con tu cuenta para continuar.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colores.onSurfaceVariant)
 
             OutlinedTextField(
                 value = rutIngresado,
@@ -135,6 +151,7 @@ fun LoginScreen(
                 },
                 enabled = !cargando,
                 label = { Text("RUT") },
+                leadingIcon = { Icon(Icons.Default.PersonOutline, contentDescription = null) },
                 placeholder = { Text("12345678-9") },
                 isError = errorRut != null,
                 trailingIcon = {
@@ -174,6 +191,7 @@ fun LoginScreen(
                 },
                 enabled = !cargando,
                 label = { Text("Contraseña") },
+                leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
                 trailingIcon = {
                     Row(
                         verticalAlignment = Alignment.CenterVertically
@@ -231,6 +249,14 @@ fun LoginScreen(
                 modifier = Modifier.fillMaxWidth()
             )
 
+            TextButton(
+                onClick = { mostrarAyudaAcceso = true },
+                enabled = !cargando,
+                modifier = Modifier.align(Alignment.End)
+            ) {
+                Text("¿Olvidaste tu contraseña?")
+            }
+
             AnimatedVisibility(
                 visible = errorLogin != null
             ) {
@@ -284,6 +310,9 @@ fun LoginScreen(
                 }
             }
 
+                }
+            }
+
             Text(
                 text = "Acceso para operarios, supervisores y jefaturas.",
                 style = MaterialTheme.typography.bodySmall,
@@ -291,4 +320,23 @@ fun LoginScreen(
             )
         }
     }
+    if (mostrarAyudaAcceso) {
+        AlertDialog(
+            onDismissRequest = { mostrarAyudaAcceso = false },
+            title = { Text("Ayuda para iniciar sesión") },
+            text = {
+                Text(
+                    "Para recuperar el acceso, contacta al administrador del sistema " +
+                        "o a la persona encargada de tu granja y solicita ayuda con tu cuenta. " +
+                        "No compartas tu contraseña."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { mostrarAyudaAcceso = false }) {
+                    Text("Entendido")
+                }
+            }
+        )
+    }
+
 }
