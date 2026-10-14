@@ -32,6 +32,8 @@ class SesionViewModel(
     val errorRut = _errorRut.asStateFlow()
     private val _errorPassword = MutableStateFlow<String?>(null)
     val errorPassword = _errorPassword.asStateFlow()
+    val sesionVencida = CredencialApi.sesionVencida
+
     private var loginJob: Job? = null
 
     init {
@@ -40,6 +42,10 @@ class SesionViewModel(
             try {
                 val id = preferencias.getLong("id_usuario", -1L)
                 if (id > 0L) {
+                    if (!CredencialApi.comprobarVigencia()) {
+                        finalizarSesionVencida()
+                        return@launch
+                    }
                     val usuario = usuarioDao.obtenerUsuarioPorId(id).first()
                     if (usuario != null) _usuarioActual.value = usuario
                     else CredencialApi.borrar()
@@ -49,6 +55,22 @@ class SesionViewModel(
                 _errorLogin.value = "No se pudo recuperar la sesión. Inicia sesión nuevamente."
             } finally { _restaurandoSesion.value = false }
         }
+        viewModelScope.launch {
+            CredencialApi.sesionVencida.collect { vencida ->
+                if (vencida) finalizarSesionVencida()
+            }
+        }
+        viewModelScope.launch {
+            while (isActive) {
+                delay(1_000)
+                if (_usuarioActual.value != null) CredencialApi.comprobarVigencia()
+            }
+        }
+    }
+
+    private fun finalizarSesionVencida() {
+        cerrarSesion()
+        _errorLogin.value = "Tu sesión venció. Inicia sesión nuevamente."
     }
 
     fun iniciarSesion(rut: String, password: String) {
@@ -67,10 +89,11 @@ class SesionViewModel(
             var tokenNuevo: String? = null
             var guardado = false
             try {
+                val inicioSolicitud = System.currentTimeMillis()
                 val response = apiService.login(LoginRequest(normalizado, password))
                 if (!response.isSuccessful) {
                     _errorLogin.value = if (response.code() == 401) "RUT o contraseña incorrectos"
-                        else "No se pudo iniciar sesión (${response.code()})"
+                    else "No se pudo iniciar sesión (${response.code()})"
                     return@launch
                 }
                 val dto = response.body() ?: error("El servidor no devolvió el usuario")
@@ -83,7 +106,7 @@ class SesionViewModel(
                 coroutineContext.ensureActive()
                 // Guardado y publicación de usuario en el hilo principal:
                 // cerrarSesion no se intercala entre estas dos operaciones.
-                check(CredencialApi.guardar(usuario.id, checkNotNull(tokenNuevo)))
+                check(CredencialApi.guardar(usuario.id, checkNotNull(tokenNuevo), inicioSolicitud))
                 guardado = true
                 _usuarioActual.value = usuario
             } catch (e: CancellationException) { throw e }
