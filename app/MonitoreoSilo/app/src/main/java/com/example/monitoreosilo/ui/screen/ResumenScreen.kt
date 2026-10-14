@@ -8,6 +8,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -20,7 +21,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
+import com.example.monitoreosilo.model.EstadoSilo
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.monitoreosilo.ui.viewmodel.ResumenViewModel
 import kotlinx.coroutines.CancellationException
@@ -171,13 +176,17 @@ fun ResumenScreen(
 
     val ocupado = preparando || guardando || archivoPendiente != null
 
-    Box(
+    val escalaTexto = LocalDensity.current.fontScale
+
+    BoxWithConstraints(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
     ) {
+        val pantallaAmplia = maxWidth >= 600.dp && escalaTexto <= 1.3f
+
         Column(
             modifier = Modifier
-                .widthIn(max = 600.dp)
+                .widthIn(max = 1000.dp)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(20.dp),
@@ -187,7 +196,7 @@ fun ResumenScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Resumen y reportes",
+                    text = "Resumen",
                     style = MaterialTheme.typography.headlineSmall,
                     modifier = Modifier.weight(1f)
                 )
@@ -212,6 +221,9 @@ fun ResumenScreen(
                 color = colores.onSurfaceVariant
             )
 
+            DistribucionResumen(
+                amplia = pantallaAmplia,
+                primera = {
             Column(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
@@ -258,7 +270,8 @@ fun ResumenScreen(
                     )
                 }
             }
-
+                },
+                segunda = {
             Column(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
@@ -311,6 +324,8 @@ fun ResumenScreen(
                     }
                 }
             }
+                }
+            )
 
             TabRow(
                 selectedTabIndex = pestaña,
@@ -356,99 +371,122 @@ fun ResumenScreen(
                         color = colores.onSurfaceVariant
                     )
                 } else {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(
-                            containerColor = colores.primaryContainer
-                        )
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(20.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Text(
-                                text = "Alimento disponible",
-                                color = colores.onPrimaryContainer
-                            )
-
-                            Text(
-                                text = "${numero.format(resumen.alimentoDisponible)} kg",
-                                style = MaterialTheme.typography.headlineMedium,
-                                color = colores.onPrimaryContainer
-                            )
-
-                            LinearProgressIndicator(
-                                progress = { progreso },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(8.dp)
-                                    .clip(MaterialTheme.shapes.small),
-                                color = colores.primary,
-                                trackColor = colores.surface
-                            )
-
-                            Text(
-                                text = "${numero.format(resumen.porcentajeOcupacion)}% " +
-                                        "de ${numero.format(resumen.capacidadTotal)} kg",
-                                color = colores.onPrimaryContainer
-                            )
-                        }
+                    val tituloAlimento = if (resumen.idSiloSeleccionado == null) {
+                        "Alimento disponible en la granja"
+                    } else {
+                        "Alimento disponible en ${siloActual?.codigo ?: "el silo seleccionado"}"
+                    }
+                    val estadoSilo = siloActual?.estadoSilo
+                    val colorNivel = when (estadoSilo) {
+                        EstadoSilo.CRITICO -> colores.error
+                        EstadoSilo.ADVERTENCIA -> colores.tertiary
+                        else -> colores.primary
                     }
 
-                    Text(
-                        text = "${resumen.totalSilos} silo(s) seleccionados",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = colores.onSurfaceVariant
-                    )
+                    DistribucionResumen(
+                        amplia = pantallaAmplia,
+                        primera = {
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = colores.primaryContainer
+                                )
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(20.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Text(
+                                        text = tituloAlimento,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = colores.onPrimaryContainer
+                                    )
+                                    Text(
+                                        text = "$nombreGranja · " +
+                                            (siloActual?.codigo ?: "Todos los silos"),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colores.onPrimaryContainer
+                                    )
+                                    Text(
+                                        text = "${numero.format(resumen.alimentoDisponible)} kg",
+                                        style = MaterialTheme.typography.headlineLarge,
+                                        color = colores.onPrimaryContainer
+                                    )
+                                    LinearProgressIndicator(
+                                        progress = { progreso },
+                                        modifier = Modifier.fillMaxWidth().height(8.dp)
+                                            .clip(MaterialTheme.shapes.small),
+                                        color = colorNivel,
+                                        trackColor = colores.surface
+                                    )
+                                    Text(
+                                        text = "${numero.format(resumen.porcentajeOcupacion)}% de " +
+                                            "${numero.format(resumen.capacidadTotal)} kg de capacidad" +
+                                            if (resumen.idSiloSeleccionado == null) " total" else "",
+                                        color = colores.onPrimaryContainer
+                                    )
+                                }
+                            }
 
-                    IndicadorResumen(
-                        titulo = "Silos críticos",
-                        valor = resumen.silosCriticos.toString(),
-                        destacar = resumen.silosCriticos > 0
-                    )
-
-                    IndicadorResumen(
-                        titulo = "Silos en advertencia",
-                        valor = resumen.silosAdvertencia.toString()
-                    )
-
-                    Text(
-                        text = "Últimos siete días",
-                        style = MaterialTheme.typography.titleLarge
-                    )
-
-                    Text(
-                        text = "${resumen.fechaCorte.minusDays(7).format(fecha)}\n" +
-                                resumen.fechaCorte.format(fecha),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colores.onSurfaceVariant
-                    )
-
-                    IndicadorResumen(
-                        titulo = "Cargas",
-                        valor = "${numero.format(resumen.cargas7Dias)} kg"
-                    )
-
-                    IndicadorResumen(
-                        titulo = "Descargas",
-                        valor = "${numero.format(resumen.descargas7Dias)} kg"
-                    )
-
-                    IndicadorResumen(
-                        titulo = "Consumo",
-                        valor = "${numero.format(resumen.consumo7Dias)} kg"
-                    )
-
-                    Text(
-                        text = "${resumen.movimientos7Dias} movimientos registrados.",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-
-                    Text(
-                        text = "Datos guardados en el teléfono. " +
-                                "Actualiza para consultar los últimos cambios.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colores.onSurfaceVariant
+                            if (resumen.idSiloSeleccionado == null) {
+                                Text("Estado de los silos", style = MaterialTheme.typography.titleMedium)
+                                EstadosResumen(
+                                    total = resumen.totalSilos,
+                                    criticos = resumen.silosCriticos,
+                                    advertencias = resumen.silosAdvertencia,
+                                    normales = (resumen.totalSilos - resumen.silosCriticos -
+                                        resumen.silosAdvertencia).coerceAtLeast(0)
+                                )
+                            } else if (estadoSilo != null) {
+                                val etiquetaEstado = when (estadoSilo) {
+                                    EstadoSilo.NORMAL -> "Normal"
+                                    EstadoSilo.ADVERTENCIA -> "Advertencia"
+                                    EstadoSilo.CRITICO -> "Crítico"
+                                }
+                                Text(
+                                    text = "Estado del silo: $etiquetaEstado",
+                                    color = colorNivel,
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                            }
+                        },
+                        segunda = {
+                            Text(
+                                text = "Movimientos · últimos 7 días",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = "Desde ${resumen.fechaCorte.minusDays(7).format(fecha)}" +
+                                    "\nhasta ${resumen.fechaCorte.format(fecha)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colores.onSurfaceVariant
+                            )
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = CardDefaults.cardColors(containerColor = colores.surface),
+                                border = BorderStroke(1.dp, colores.outlineVariant)
+                            ) {
+                                Column(modifier = Modifier.padding(16.dp)) {
+                                    FilaMovimientoResumen("Cargas", "${numero.format(resumen.cargas7Dias)} kg")
+                                    HorizontalDivider(color = colores.outlineVariant)
+                                    FilaMovimientoResumen("Descargas", "${numero.format(resumen.descargas7Dias)} kg")
+                                    HorizontalDivider(color = colores.outlineVariant)
+                                    FilaMovimientoResumen("Consumo", "${numero.format(resumen.consumo7Dias)} kg")
+                                    HorizontalDivider(color = colores.outlineVariant)
+                                    Text(
+                                        text = "${resumen.movimientos7Dias} movimientos registrados.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colores.onSurfaceVariant,
+                                        modifier = Modifier.padding(top = 12.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = "Últimos datos guardados. Actualiza para ver los cambios.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colores.onSurfaceVariant
+                            )
+                        }
                     )
                 }
             } else {
@@ -641,35 +679,101 @@ fun ResumenScreen(
 }
 
 @Composable
-private fun IndicadorResumen(
-    titulo: String,
-    valor: String,
-    destacar: Boolean = false
-) {
+private fun EstadosResumen(total: Int, criticos: Int, advertencias: Int, normales: Int) {
     val colores = MaterialTheme.colorScheme
-
+    // Colores semánticos con variantes legibles sobre el fondo del tema.
+    val normal = if (androidx.compose.foundation.isSystemInDarkTheme())
+        Color(0xFF8ED5A6) else Color(0xFF176B47)
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = colores.surface
-        ),
+        colors = CardDefaults.cardColors(containerColor = colores.surface),
         border = BorderStroke(1.dp, colores.outlineVariant)
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Text(
-                text = titulo,
-                style = MaterialTheme.typography.bodyMedium,
-                color = colores.onSurfaceVariant
-            )
+        val escala = LocalDensity.current.fontScale
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val etiquetas = listOf("Silos", "Crítico", "Advertencia", "Normal")
+            val valores = listOf(total, criticos, advertencias, normales)
+            val tintas = listOf(colores.primary, colores.error, colores.tertiary, normal)
+            val columnas = if (maxWidth >= 320.dp && escala <= 1.3f) 4 else 2
+            Column(Modifier.padding(horizontal = 4.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                etiquetas.indices.toList().chunked(columnas).forEach { fila ->
+                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        fila.forEachIndexed { posicion, indice ->
+                            if (posicion > 0) SeparadorEstadoResumen()
+                            DatoEstadoResumen(etiquetas[indice], valores[indice], tintas[indice], Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
+@Composable
+private fun SeparadorEstadoResumen() {
+    Box(Modifier.width(1.dp).height(60.dp)
+        .background(MaterialTheme.colorScheme.outlineVariant))
+}
+
+@Composable
+private fun DatoEstadoResumen(etiqueta: String, cantidad: Int, color: Color, modifier: Modifier) {
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(modifier = Modifier.fillMaxWidth().heightIn(min = 32.dp), contentAlignment = Alignment.Center) {
             Text(
-                text = valor,
-                style = MaterialTheme.typography.titleLarge,
-                color = if (destacar) colores.error else colores.primary
+                text = etiqueta,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 2.dp)
             )
+        }
+        Text(text = cantidad.toString(), style = MaterialTheme.typography.headlineMedium, color = color)
+    }
+}
+
+@Composable
+private fun FilaMovimientoResumen(etiqueta: String, valor: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(etiqueta, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        Text(valor, modifier = Modifier.weight(1f), textAlign = TextAlign.End,
+            style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+// Las decisiones de tamaño pertenecen a la UI; el ViewModel conserva los datos.
+@Composable
+private fun DistribucionResumen(
+    amplia: Boolean,
+    primera: @Composable () -> Unit,
+    segunda: @Composable () -> Unit
+) {
+    if (amplia) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(24.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) { primera() }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) { segunda() }
+        }
+    } else {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            primera()
+            segunda()
         }
     }
 }
