@@ -14,6 +14,8 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Agriculture
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.AddCircleOutline
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -34,8 +36,11 @@ fun HomeScreen(
     onVerSilos: () -> Unit,
     onVerAlertas: () -> Unit,
     onVerGranjas: () -> Unit,
-    onVerResumen: () -> Unit
+    onVerResumen: () -> Unit,
+    onNuevoMovimiento: () -> Unit = {}
 ) {
+    val iconoSilo = ImageVector.vectorResource(R.drawable.ic_silo)
+    val iconoGranja = ImageVector.vectorResource(R.drawable.ic_granja)
     val context = LocalContext.current
     val programador = remember(context) { ProgramadorAlertas(context.applicationContext) }
     val rol = when (usuario.rol) {
@@ -74,21 +79,26 @@ fun HomeScreen(
         val accesos: @Composable () -> Unit = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Accesos rápidos", style = MaterialTheme.typography.titleMedium)
+                if (usuario.rol == RolUsuario.OPERARIO || usuario.rol == RolUsuario.JEFATURA) {
+                    AccesoInicio("Nuevo movimiento",
+                        if (usuario.rol == RolUsuario.OPERARIO) "Selecciona un silo de tu granja." else "Elige una granja y un silo.",
+                        Icons.Default.AddCircleOutline, onClick = onNuevoMovimiento)
+                }
                 when (usuario.rol) {
                     RolUsuario.OPERARIO -> {
-                        AccesoInicio("Mis silos", "Consulta niveles y registra movimientos.", Icons.Default.List, true, onVerSilos)
+                        AccesoInicio("Mis silos", "Consulta niveles y registra movimientos.", iconoSilo, true, onVerSilos)
                         AccesoInicio("Alertas", "", Icons.Default.Notifications, onClick = onVerAlertas)
                     }
                     RolUsuario.SUPERVISOR -> {
                         AccesoInicio("Revisar alertas", "Avisos por granja y silo.", Icons.Default.Notifications, true, onVerAlertas)
-                        AccesoInicio("Granjas", "", Icons.Default.Agriculture, onClick = onVerGranjas)
-                        AccesoInicio("Silos", "", Icons.Default.List, onClick = onVerSilos)
+                        AccesoInicio("Granjas", "", iconoGranja, onClick = onVerGranjas)
+                        AccesoInicio("Silos", "", iconoSilo, onClick = onVerSilos)
                     }
                     RolUsuario.JEFATURA -> {
                         AccesoInicio("Resumen y reportes", "Alimento disponible y reportes PDF.", Icons.Default.BarChart, true, onVerResumen)
-                        AccesoInicio("Silos y movimientos", "", Icons.Default.List, onClick = onVerSilos)
+                        AccesoInicio("Silos y movimientos", "", iconoSilo, onClick = onVerSilos)
                         AccesoInicio("Alertas", "", Icons.Default.Notifications, onClick = onVerAlertas)
-                        AccesoInicio("Granjas", "", Icons.Default.Agriculture, onClick = onVerGranjas)
+                        AccesoInicio("Granjas", "", iconoGranja, onClick = onVerGranjas)
                     }
                 }
             }

@@ -13,6 +13,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.vectorResource
+import com.example.monitoreosilo.R
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -27,6 +29,8 @@ import com.example.monitoreosilo.notificaciones.ProgramadorAlertas
 import com.example.monitoreosilo.ui.screen.*
 import com.example.monitoreosilo.ui.viewmodel.*
 
+private const val RUTA_NUEVO_MOVIMIENTO = "nuevo_movimiento"
+
 private const val RUTA_CONFIRMAR_MOVIMIENTO = "confirmar_movimiento/{idSilo}"
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -39,6 +43,8 @@ fun AppNavigation(
     val navController = rememberNavController()
     val context = LocalContext.current
     val colores = MaterialTheme.colorScheme
+    val iconoSilo = ImageVector.vectorResource(R.drawable.ic_silo)
+    val iconoGranja = ImageVector.vectorResource(R.drawable.ic_granja)
     val configuracion = LocalConfiguration.current
     val horizontal = configuracion.screenWidthDp > configuracion.screenHeightDp
     val mensajes = remember { SnackbarHostState() }
@@ -184,7 +190,8 @@ fun AppNavigation(
                 currentRoute != AppRoutes.LOGIN
 
     val esDetalle =
-        currentRoute == AppRoutes.SILO_DETALLE ||
+        currentRoute == RUTA_NUEVO_MOVIMIENTO ||
+                currentRoute == AppRoutes.SILO_DETALLE ||
                 currentRoute == AppRoutes.REGISTRAR_MOVIMIENTO ||
                 currentRoute == RUTA_CONFIRMAR_MOVIMIENTO
 
@@ -225,9 +232,11 @@ fun AppNavigation(
                         HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
                         val opciones = buildList {
                             add(Triple(AppRoutes.HOME, "Inicio", Icons.Default.Home))
-                            add(Triple(AppRoutes.SILOS, "Silos", Icons.Default.List))
+                            if (puedeRegistrarMovimiento)
+                                add(Triple(RUTA_NUEVO_MOVIMIENTO, "Nuevo movimiento", Icons.Default.AddCircleOutline))
+                            add(Triple(AppRoutes.SILOS, "Silos", iconoSilo))
                             add(Triple(AppRoutes.ALERTAS, "Alertas", Icons.Default.Notifications))
-                            if (puedeElegirGranja) add(Triple(AppRoutes.GRANJAS, "Granjas", Icons.Default.Agriculture))
+                            if (puedeElegirGranja) add(Triple(AppRoutes.GRANJAS, "Granjas", iconoGranja))
                             if (usuarioActual?.rol == RolUsuario.JEFATURA)
                                 add(Triple(AppRoutes.RESUMEN, "Resumen y reportes", Icons.Default.BarChart))
                         }
@@ -366,50 +375,32 @@ fun AppNavigation(
                             texto = "Inicio",
                             icono = Icons.Default.Home,
                             seleccionado = currentRoute == AppRoutes.HOME,
-                            onClick = {
-                                navController.irAPrincipal(AppRoutes.HOME)
-                            }
+                            onClick = { navController.irAPrincipal(AppRoutes.HOME) }
                         )
-
-                        AccesoInferior(
-                            texto = "Silos",
-                            icono = Icons.Default.List,
-                            seleccionado = currentRoute == AppRoutes.SILOS,
-                            onClick = {
-                                navController.irAPrincipal(AppRoutes.SILOS)
-                            }
-                        )
-
+                        when (usuarioActual?.rol) {
+                            RolUsuario.OPERARIO -> AccesoInferior(
+                                texto = "Silos", icono = iconoSilo,
+                                seleccionado = currentRoute == AppRoutes.SILOS,
+                                onClick = { navController.irAPrincipal(AppRoutes.SILOS) }
+                            )
+                            RolUsuario.SUPERVISOR -> AccesoInferior(
+                                texto = "Granjas", icono = iconoGranja,
+                                seleccionado = currentRoute == AppRoutes.GRANJAS || currentRoute == AppRoutes.SILOS,
+                                onClick = { navController.irAPrincipal(AppRoutes.GRANJAS) }
+                            )
+                            RolUsuario.JEFATURA -> AccesoInferior(
+                                texto = "Resumen", icono = Icons.Default.BarChart,
+                                seleccionado = currentRoute == AppRoutes.RESUMEN,
+                                onClick = { navController.irAPrincipal(AppRoutes.RESUMEN) }
+                            )
+                            else -> Unit
+                        }
                         AccesoInferior(
                             texto = "Alertas",
                             icono = Icons.Default.Notifications,
                             seleccionado = currentRoute == AppRoutes.ALERTAS,
-                            onClick = {
-                                navController.irAPrincipal(AppRoutes.ALERTAS)
-                            }
+                            onClick = { navController.irAPrincipal(AppRoutes.ALERTAS) }
                         )
-
-                        if (puedeElegirGranja) {
-                            AccesoInferior(
-                                texto = "Granjas",
-                                icono = Icons.Default.Agriculture,
-                                seleccionado = currentRoute == AppRoutes.GRANJAS,
-                                onClick = {
-                                    navController.irAPrincipal(AppRoutes.GRANJAS)
-                                }
-                            )
-                        }
-
-                        if (usuarioActual?.rol == RolUsuario.JEFATURA) {
-                            AccesoInferior(
-                                texto = "Resumen",
-                                icono = Icons.Default.BarChart,
-                                seleccionado = currentRoute == AppRoutes.RESUMEN,
-                                onClick = {
-                                    navController.irAPrincipal(AppRoutes.RESUMEN)
-                                }
-                            )
-                        }
                     }
                 }
             }
@@ -451,8 +442,33 @@ fun AppNavigation(
                                         },
                                         onVerResumen = {
                                             navController.irAPrincipal(AppRoutes.RESUMEN)
+                                        },
+                                        onNuevoMovimiento = {
+                                            if (puedeRegistrarMovimiento) navController.navigate(RUTA_NUEVO_MOVIMIENTO) {
+                                                launchSingleTop = true
+                                            }
                                         }
                                     )
+                                }
+                            }
+
+                            composable(RUTA_NUEVO_MOVIMIENTO) {
+                                val seleccionViewModel: SeleccionMovimientoViewModel = viewModel(factory = factory)
+                                val usuario = usuarioActual
+                                if (usuario != null && puedeRegistrarMovimiento) {
+                                    SeleccionMovimientoScreen(
+                                        viewModel = seleccionViewModel,
+                                        usuario = usuario,
+                                        idGranjaInicial = idGranjaActiva,
+                                        onContinuar = { idGranja, idSilo ->
+                                            if (puedeElegirGranja) granjaElegida = idGranja
+                                            navController.navigate(AppRoutes.registrarMovimiento(idSilo)) {
+                                                launchSingleTop = true
+                                            }
+                                        }
+                                    )
+                                } else {
+                                    MensajeAcceso("Solo operarios y jefatura pueden registrar movimientos.")
                                 }
                             }
 
@@ -678,6 +694,7 @@ private fun RowScope.AccesoInferior(
         label = {
             Text(
                 text = texto,
+                style = MaterialTheme.typography.labelSmall,
                 maxLines = 1
             )
         },

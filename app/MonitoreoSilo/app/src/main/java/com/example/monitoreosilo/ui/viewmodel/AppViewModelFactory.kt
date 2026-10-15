@@ -20,6 +20,11 @@ class AppViewModelFactory(context: Context) : ViewModelProvider.Factory {
         return when {
             modelClass.isAssignableFrom(SesionViewModel::class.java) ->
                 SesionViewModel(database.usuarioDao(), apiService, appContext) as T
+            modelClass.isAssignableFrom(SeleccionMovimientoViewModel::class.java) ->
+                SeleccionMovimientoViewModel(
+                    GranjaRepository(database.granjaDao(), apiService),
+                    SiloRepository(database.siloDao(), apiService)
+                ) as T
             modelClass.isAssignableFrom(SiloListViewModel::class.java) ->
                 SiloListViewModel(SiloRepository(database.siloDao(), apiService)) as T
             modelClass.isAssignableFrom(SiloDetailViewModel::class.java) ->
