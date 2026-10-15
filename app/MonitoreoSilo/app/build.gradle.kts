@@ -1,3 +1,12 @@
+import java.io.ByteArrayOutputStream
+import javax.inject.Inject
+import org.gradle.api.DefaultTask
+import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.tasks.Internal
+import org.gradle.api.tasks.TaskAction
+import org.gradle.process.ExecOperations
+import org.gradle.work.DisableCachingByDefault
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -11,22 +20,17 @@ android {
             minorApiLevel = 1
         }
     }
-
     defaultConfig {
         applicationId = "com.example.monitoreosilo"
         minSdk = 24
         targetSdk = 36
         versionCode = 1
         versionName = "1.0"
-
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
-
     buildTypes {
         release {
-            optimization {
-                enable = false
-            }
+            optimization { enable = false }
         }
     }
     compileOptions {
@@ -34,9 +38,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_11
         isCoreLibraryDesugaringEnabled = true
     }
-    buildFeatures {
-        compose = true
-    }
+    buildFeatures { compose = true }
 }
 
 dependencies {
@@ -65,4 +67,59 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.tooling)
     implementation(libs.androidx.material.icons.extended)
     implementation("androidx.work:work-runtime:2.12.0")
+}
+
+// Tarea local de desarrollo: no afecta a la APK ni se ejecuta en release.
+@DisableCachingByDefault(because = "La conexion de los dispositivos puede cambiar entre ejecuciones")
+abstract class PrepararConexionBackend @Inject constructor(
+    private val procesos: ExecOperations
+) : DefaultTask() {
+    @get:Internal
+    abstract val ejecutableAdb: RegularFileProperty
+
+    private fun adb(vararg argumentos: String): Pair<Int, String> {
+        val salida = ByteArrayOutputStream()
+        val resultado = procesos.exec {
+            commandLine(listOf(ejecutableAdb.get().asFile.absolutePath) + argumentos.toList())
+            standardOutput = salida
+            errorOutput = salida
+            isIgnoreExitValue = true
+        }
+        return resultado.exitValue to salida.toString(Charsets.UTF_8.name())
+    }
+
+    @TaskAction
+    fun conectar() {
+        try {
+            val (codigo, listado) = adb("devices")
+            if (codigo != 0) {
+                logger.warn("No se pudo consultar ADB. Revisa el SDK y los dispositivos: {}", listado.trim())
+                return
+            }
+            val dispositivos = listado.lineSequence().map { it.trim().split(Regex("\\s+")) }
+                .filter { it.size >= 2 && it[1] == "device" }
+                .map { it[0] }.toList()
+            if (dispositivos.isEmpty()) {
+                logger.warn("Sin dispositivos listos: inicia el emulador o conecta y autoriza el celular antes de Run.")
+                return
+            }
+            dispositivos.forEach { serie ->
+                val (estado, mensaje) = adb("-s", serie, "reverse", "tcp:8080", "tcp:8080")
+                if (estado == 0) logger.lifecycle("Backend local conectado al puerto 8080 de {}", serie)
+                else logger.warn("No se pudo preparar la conexion de {}: {}", serie, mensaje.trim())
+            }
+        } catch (e: Exception) {
+            logger.warn("No se pudo preparar ADB: {}", e.message)
+        }
+    }
+}
+
+val prepararConexionBackend = tasks.register<PrepararConexionBackend>("prepararConexionBackend") {
+    group = "development"
+    description = "Conecta los dispositivos ADB autorizados al backend local del computador"
+    ejecutableAdb.set(androidComponents.sdkComponents.adb)
+}
+
+tasks.matching { it.name == "preDebugBuild" }.configureEach {
+    dependsOn(prepararConexionBackend)
 }
