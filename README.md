@@ -8,6 +8,12 @@ Proyecto académico de **Desarrollo de Aplicaciones Móviles — DSY1105**, basa
 
 **Jael Reyes**. 
 
+## Datos del proyecto
+
+Se utilizan las granjas Melipilla, Rancagua y Talca, con cuatro silos por granja. Los datos son ficticios y permiten probar niveles, movimientos, alertas y reposiciones.
+
+El cargador inicial agrega los datos que faltan sin borrar los registros existentes ni reiniciar el alimento disponible. Si la base contiene otros silos, también se conservan. La carga inicial se puede desactivar con `app.demo.enabled=false`.
+
 ## Funcionalidades
 
 - Inicio de sesión con RUT y contraseña, validaciones por campo y opción de mostrar u ocultar la contraseña.
@@ -18,17 +24,22 @@ Proyecto académico de **Desarrollo de Aplicaciones Móviles — DSY1105**, basa
 - Inicio y navegación según el rol, con barra inferior en vertical y menú lateral accesible mediante ☰. En horizontal se utiliza una barra superior compacta, sin panel fijo ni barra inferior.
 - Selección de granja en Silos y Alertas para Supervisor y Jefatura. Operario consulta su granja asignada.
 - Búsqueda de silos por código y filtros Todos, Crítico, Advertencia y Normal.
-- Consulta de capacidad, alimento disponible, porcentaje, estado y última actualización del silo.
-- Registro de movimientos con validación de cantidad, capacidad y existencias.
+- Consulta de capacidad, alimento disponible, porcentaje, tipo de alimento, estado y última actualización del silo.
+- Estimación de consumo diario y días disponibles con siete días completos de consumos; sin datos suficientes no se calcula una proyección.
+- Incidencias reportadas por operarios y supervisores, con respuesta y resolución del supervisor.
+- Reposiciones programadas por supervisor, con cantidad esperada, fecha de llegada y seguimiento de kilos recibidos y pendientes. Operario registra las recepciones mediante cargas vinculadas; se permiten entregas parciales.
+- Registro de movimientos por operario, con observaciones opcionales y validación de cantidad, capacidad y existencias.
 - Formulario y pantalla de confirmación que comparten el mismo ViewModel. Volver a editar conserva los datos.
 - Confirmación de éxito al volver al detalle del silo.
-- Historial con niveles anterior y posterior, ordenado desde el más reciente, con filtros combinados por tipo y fechas.
-- Alertas de advertencia, nivel crítico y recuperación a normal; filtros Todas, Pendientes y Leídas, y marcado como leídas.
+- Historial de niveles calculados después de movimientos y registro de movimientos con niveles anterior y posterior, ordenado desde el más reciente, con filtros combinados por tipo y fechas.
+- Alertas de advertencia, nivel crítico y recuperación a normal; filtros Todas, Pendientes y Leídas, y marcado como leídas por operario o supervisor. Jefatura consulta sin modificarlas.
 - Actualización de Alertas al entrar y cada 30 segundos mientras la pantalla está activa.
 - Notificaciones locales mediante WorkManager, con apertura del detalle del silo.
 - Resumen por granja o silo: alimento disponible, capacidad, estados y movimientos de los últimos siete días.
-- Exportación y apertura de reportes PDF mediante los recursos de Android.
+- Vista previa del contenido del reporte con la granja, los silos y las cantidades seleccionadas; exportación y apertura de PDF mediante los recursos de Android.
 - Persistencia local con Room y consulta de datos guardados cuando el backend no está disponible, durante una sesión vigente.
+- Carga en verde, descarga en ámbar y consumo en violeta, con etiquetas e iconos en formularios, historiales y resumen; los totales del PDF conservan los colores.
+- Tarjetas de consumo y duración estimada; cuando faltan registros se muestra “Estimación pendiente”.
 - Distribuciones adaptables, controles desplazables y ajustes para texto grande.
 
 ## Roles y permisos
@@ -37,7 +48,9 @@ Proyecto académico de **Desarrollo de Aplicaciones Móviles — DSY1105**, basa
 |     ---    |              ---                                     |              ---             |             ---                 |
 |   Operario |     Su granja, silos, alertas e historial            |        En su granja          |        Sin acceso a Resumen     |
 |  Supervisor|    Distintas granjas, silos, alertas e historial     |        No permitido          |        Sin acceso a Resumen     |
-|   Jefatura |    Distintas granjas, silos, alertas e historial     |     En distintas granjas     | Resumen y PDF por granja o silo |
+|   Jefatura |    Distintas granjas, silos, alertas e historial     |     No permitido             | Resumen y PDF por granja o silo |
+
+Operario registra movimientos únicamente en su granja. Supervisor coordina reposiciones, reporta/resuelve incidencias y revisa alertas; no registra movimientos. Jefatura consulta y exporta reportes, sin modificar movimientos, seguimientos ni lectura de alertas.
 
 La selección realizada en Silos y Alertas se comparte con la granja activa de navegación y las revisiones de notificaciones. La selección dentro de Resumen es independiente.
 
@@ -107,15 +120,23 @@ spring.datasource.username=root
 spring.datasource.password=
 spring.datasource.driver-class-name=com.mysql.cj.jdbc.Driver
 spring.jpa.hibernate.ddl-auto=update
-spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.MariaDBDialect
+spring.jpa.properties.hibernate.dialect=org.hibernate.community.dialect.MariaDBLegacyDialect
+spring.jpa.open-in-view=false
+spring.autoconfigure.exclude=org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
 server.port=8080
 ```
 
-Estas credenciales son solo un ejemplo local. No publicar contraseñas reales.
+La configuración corresponde al entorno local con MariaDB 10.4. El dialecto `MariaDBLegacyDialect` requiere la dependencia `org.hibernate.orm:hibernate-community-dialects` en el `pom.xml` del backend. Las credenciales del ejemplo deben ajustarse a la instalación local.
 
 Si una base existente carece de `nivel_anterior` y `nivel_posterior`, revisar y ejecutar una sola vez el script `02_agregar_niveles_movimientos.sql` incluido en `backend/sql`. Omitirlo si las columnas ya existen. Respaldar la base antes de cambios de estructura.
 
-Room utiliza la migración de versión 1 a 2 para conservar los datos locales y añadir ambos niveles como campos opcionales. Los movimientos antiguos pueden no tenerlos; la interfaz lo indica.
+Room está en la versión 4 y conserva las migraciones:
+
+- 1→2: niveles anterior y posterior de movimientos.
+- 2→3: tipo de alimento, observaciones, vínculo de reposición y seguimientos.
+- 3→4: cantidades programada y recibida de las reposiciones.
+
+En el servidor, si faltan las columnas de cantidades, ejecutar `backend/sql/04_cantidades_reposiciones.sql` con la base del proyecto seleccionada y reiniciar el backend actualizado. Los registros antiguos sin cantidad no se completan con valores inventados; se identifican en la interfaz.
 
 ### 2. Backend
 
@@ -125,63 +146,46 @@ Room utiliza la migración de versión 1 a 2 para conservar los datos locales y 
 4. Ejecutar `MonitoreosiloApplication` y comprobar el inicio en el puerto 8080.
 5. Verificar que existan usuarios, granjas y silos de demostración.
 
-El inicializador de demostración omite la carga cuando ya encuentra granjas. `ddl-auto=update` no garantiza que se carguen datos ficticios ni que toda actualización de una base antigua sea compatible.
+El inicializador de demostración completa por nombre y código los datos que faltan sin vaciar las tablas ni reiniciar niveles existentes. Hibernate actualiza el esquema mediante `ddl-auto=update`; respalda antes de actualizar una base antigua. El cargador se puede desactivar con `app.demo.enabled=false`.
 
-### 3. Android en emulador
+### 3. Android en emulador o celular por USB
 
 1. Abrir `app/MonitoreoSilo` en Android Studio y sincronizar Gradle.
-2. Configurar en `RetrofitClient.kt`:
+2. Mantener MariaDB y el backend iniciados.
+3. Seleccionar el emulador o conectar el celular con un cable de datos. En el celular, activar Depuración USB y aceptar la autorización.
+4. Pulsar **Run**.
 
-```kotlin
-private const val BASE_URL = "http://10.0.2.2:8080/api/"
-```
-
-3. Seleccionar el emulador y ejecutar con Run.
-
-### 4. Android en celular mediante USB
-
-1. Activar las opciones de desarrollador y Depuración USB.
-2. Conectar un cable de datos, desbloquear el teléfono y aceptar la autorización de depuración.
-3. Seleccionar el celular en Android Studio.
-4. Con el backend iniciado, ejecutar en PowerShell:
-
-```powershell
-& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" -d reverse tcp:8080 tcp:8080
-```
-
-El comando supone la ubicación habitual del SDK en Windows. Si es distinta, usar la ruta configurada en Android Studio. `-d` selecciona el dispositivo físico conectado por USB.
-
-5. Configurar la URL y volver a instalar con Run:
+La app utiliza la misma dirección en ambos casos:
 
 ```kotlin
 private const val BASE_URL = "http://127.0.0.1:8080/api/"
 ```
 
-6. Mantener el cable conectado. Repetir la redirección si se pierde después de desconectar o reiniciar.
+La tarea `:app:prepararConexionBackend` prepara la redirección del puerto 8080 con ADB para los dispositivos conectados y autorizados. Está asociada a la compilación debug, por lo que no es necesario cambiar la URL al pasar del celular al emulador. El backend debe permanecer activo y el celular conectado por USB durante estas pruebas.
 
-La configuración `network_security_config.xml` permite HTTP local para `127.0.0.1`, `localhost` y `10.0.2.2`. `AndroidManifest.xml` referencia ese archivo mediante `android:networkSecurityConfig`. Cada dirección debe declararse una sola vez.
+La configuración `network_security_config.xml` permite la conexión HTTP local utilizada en el proyecto. Una respuesta 401 al abrir un endpoint protegido en el navegador confirma que la API responde, pero no significa que exista una sesión iniciada en ese navegador.
 
-Para verificar la conexión, abrir en el navegador del celular `http://127.0.0.1:8080/api/silos`. Una respuesta 401 con el mensaje de inicio de sesión confirma que se alcanzó la API: el navegador no tiene una credencial Bearer.
-
-La URL del emulador y la del celular son distintas. Mantener `/api/` y la barra final. El HTTP local es para pruebas académicas; un despliegue real requiere HTTPS.
-
-### 5. Usuarios de demostración
+### 4. Usuarios de demostración
 
 Deben existir en la base local:
 
 | Rol | RUT | Contraseña ficticia |
 | --- | --- | --- |
-| Operario | `11111111-1` | `1234` |
+| Operario de Melipilla | `11111111-1` | `1234` |
+| Operario de Rancagua | `44444444-4` | `1234` |
+| Operario de Talca | `55555555-5` | `1234` |
 | Supervisor | `22222222-2` | `1234` |
 | Jefatura | `33333333-3` | `1234` |
+
+Estas son las contraseñas ficticias del cargador inicial. Si los usuarios ya existían con otra contraseña, sus datos se conservan.
 
 ## Estados y alertas
 
 | Porcentaje disponible | Estado |
 | --- | --- |
 | Menor a 20 % | Crítico |
-| Desde 20 % y menor a 40 % | Advertencia |
-| Desde 40 % | Normal |
+| Desde 20 % hasta 30 %, ambos incluidos | Advertencia |
+| Mayor a 30 % | Normal |
 
 El backend crea una alerta al cambiar el estado. Continuar disminuyendo un silo que ya está crítico no genera otra alerta por ese mismo estado. La recuperación a normal también genera un aviso. Marcar una alerta como leída no la elimina ni modifica el nivel del silo.
 
@@ -224,6 +228,7 @@ El PDF contiene:
 - Total de silos y cantidades en crítico, advertencia y normal.
 - Tabla por silo con código, alimento, capacidad, porcentaje, estado y última actualización.
 - Silos ordenados por urgencia: crítico, advertencia y normal.
+- Tipo de alimento, consumo diario estimado y duración por silo, indicando cuando no hay datos suficientes.
 - Orientación de reposición según sus estados.
 - Totales de cargas, descargas y consumo de los últimos siete días, con intervalo y cantidad de movimientos.
 - Nota sobre la fuente local y numeración de páginas.
@@ -236,11 +241,11 @@ El documento no exporta cada movimiento individual del historial. Los datos pued
 
 Se integran notificaciones y el selector de documentos para guardar PDF, además de apertura mediante una aplicación externa y calendario nativo para las fechas del historial.
 
-La interfaz utiliza Material 3, azul como color principal, indicadores de estado con texto y color, imágenes ilustrativas de silos, animación del nivel, indicadores de carga y avisos de resultado. Las imágenes incorporadas para Inicio y Login fueron generadas como recursos ilustrativos; no corresponden a una granja real del proyecto.
+La interfaz utiliza  azul como color principal, indicadores de estado con texto y color, imágenes ilustrativas de silos, animación del nivel, indicadores de carga y avisos de resultado. Los movimientos se diferencian con verde para carga, ámbar para descarga y violeta para consumo. Problemas y reposiciones muestran el estado, la granja y el silo, con las soluciones y cantidades separadas de las acciones. Las imágenes incorporadas para Inicio y Login fueron generadas como recursos ilustrativos; no corresponden a una granja real del proyecto.
 
 ## Pruebas manuales
 
-Pruebas realizadas en un dispositivo Android físico el **14 de octubre de 2026**, ejecutadas y confirmadas. Son pruebas manuales; no constituyen una suite automatizada ni una auditoría de seguridad.
+Pruebas realizadas en un dispositivo Android físico el **14 de octubre de 2026**. Corresponden a una versión anterior; las pruebas del 20 de octubre se registran al final. Son pruebas manuales y no constituyen una auditoría de seguridad.
 
 | N.º | Flujo | Resultado informado |
 | --- | --- | --- |
@@ -267,4 +272,36 @@ Pruebas realizadas en un dispositivo Android físico el **14 de octubre de 2026*
 - Restauración tras terminación forzada del proceso y comprobación del formulario tras recreación del proceso. Quitar la app de recientes no demuestra todos esos casos.
 - Pruebas en otros tamaños de pantalla y versiones de Android.
 
+
+## Consumo, niveles y seguimiento
+
+- Consumo diario estimado: suma de movimientos `CONSUMO` en los siete días calendario completos anteriores al corte / 7. Se exige al menos un consumo válido en cada día; se excluyen cargas, descargas, fechas futuras y otros silos. No se supone que un día sin registro equivale a consumo cero.
+- Disponibilidad estimada: nivel actual / consumo diario estimado. Depende de los registros y no garantiza una fecha de agotamiento. En consulta sin conexión usa los datos locales y el corte del teléfono; sincronizar no convierte la proyección en una medición de sensores.
+- Historial de niveles: valores posteriores calculados por el servidor al registrar movimientos. Los históricos antiguos sin niveles permanecen disponibles en Movimientos, pero no se inventan mediciones para ellos.
+- Incidencias: `PENDIENTE → RESUELTA`, con respuesta obligatoria del supervisor.
+- Reposiciones: supervisor indica cantidad y fecha prevista. Programarlas no modifica el alimento del silo. Operario registra la cantidad que llegó mediante una carga vinculada del mismo silo.
+- Recepción parcial: la entrega sigue `PROGRAMADA` mientras existan kilos pendientes y se muestra como “Recepción parcial”. Al recibir toda la cantidad pasa a `COMPLETADA`. No se permite recibir más de lo pendiente ni superar la capacidad del silo.
+- Cada carga conserva el vínculo de reposición; el seguimiento guarda la última carga vinculada y acumula la cantidad recibida. Supervisor puede cancelar una entrega en curso con un motivo. Si ya hubo recepciones parciales, esos movimientos y el alimento recibido se conservan.
+- Recibir una reposición no implica que el silo haya quedado lleno o normal. El estado se calcula con el nivel resultante. Ante una respuesta de red incierta al guardar, se debe revisar el historial antes de repetir el registro.
+- Marcar una alerta como leída no resuelve una incidencia ni completa una reposición. La lectura es compartida, no individual por usuario.
+
+## Pruebas de la actualización del 20 de octubre de 2026
+
+Pruebas manuales realizadas en el celular y confirmadas durante la revisión de la app:
+
+| Flujo | Resultado |
+| --- | --- |
+| Programar una reposición de 1.000 kg y consultar cantidad recibida y pendiente | Aprobado |
+| Recibir 400 kg, mantener la entrega parcial y completar con 600 kg | Aprobado |
+| Validar el límite pendiente antes de completar la entrega | Aprobado |
+| Reportar un problema como operario, resolverlo como supervisor y consultar la solución desde ambos perfiles | Aprobado |
+| Consultar el seguimiento como jefatura sin acciones de modificación | Aprobado |
+| Cancelar una entrega de 500 kg, consultar el motivo y comprobar que no permita recepción ni cambie el alimento | Aprobado |
+| Registrar carga de 10 kg, descarga de 5 kg y consumo de 2 kg; verificar diferencia final de +3 kg e historiales | Aprobado |
+| Diferenciar movimientos por colores y etiquetas, y utilizar los filtros por tipo | Aprobado |
+| Revisar el diseño de Resumen, las estimaciones y la selección de granja y silo | Aprobado |
+| Guardar un PDF nuevo, comprobar la selección y abrir el último reporte | Aprobado |
+| Revisar el desplazamiento y la presentación en horizontal en las pantallas probadas | Aprobado |
+
+Estas comprobaciones se suman a las pruebas anteriores. No sustituyen las pruebas técnicas pendientes indicadas más arriba.
 
