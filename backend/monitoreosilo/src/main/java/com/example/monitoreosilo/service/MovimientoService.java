@@ -13,6 +13,9 @@ import java.time.LocalDateTime;
 public class MovimientoService {
 
     private final MovimientoRepository movimientoRepository;
+    private final com.example.monitoreosilo.seguridad.AccesoApi acceso;
+    private final SeguimientoRepository seguimientos;
+    @jakarta.persistence.PersistenceContext private jakarta.persistence.EntityManager entityManager;
     private final SiloRepository siloRepository;
     private final UsuarioRepository usuarioRepository;
     private final AlertaRepository alertaRepository;
@@ -21,9 +24,12 @@ public class MovimientoService {
             MovimientoRepository movimientoRepository,
             SiloRepository siloRepository,
             UsuarioRepository usuarioRepository,
-            AlertaRepository alertaRepository
+            AlertaRepository alertaRepository,
+            com.example.monitoreosilo.seguridad.AccesoApi acceso,
+            SeguimientoRepository seguimientos
     ) {
         this.movimientoRepository = movimientoRepository;
+        this.acceso = acceso; this.seguimientos = seguimientos;
         this.siloRepository = siloRepository;
         this.usuarioRepository = usuarioRepository;
         this.alertaRepository = alertaRepository;
@@ -41,6 +47,11 @@ public class MovimientoService {
             );
         }
 
+        acceso.exigirOperario(); acceso.exigirSilo(datos.getIdSilo());
+        if (!java.util.Objects.equals(datos.getIdUsuario(), acceso.usuario().getId()))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No puedes registrar por otro usuario");
+        String observaciones = datos.getObservaciones() == null ? "" : datos.getObservaciones().trim();
+        if (observaciones.length() > 500) throw error("Las observaciones admiten hasta 500 caracteres");
         Double cantidad = datos.getCantidad();
 
         if (cantidad == null
@@ -65,6 +76,7 @@ public class MovimientoService {
                         "El silo no existe"
                 ));
 
+        entityManager.refresh(silo, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
         Double capacidadDato = silo.getCapacidadTotal();
         Double nivelDato = silo.getNivelActual();
 
@@ -102,11 +114,24 @@ public class MovimientoService {
             nivelPosterior = nivelAnterior - cantidad;
         }
 
+        SeguimientoSilo reposicion = null;
+        RecepcionReposicion.Resultado recepcion = null;
+        if (datos.getIdReposicion() != null) {
+            reposicion = seguimientos.findById(datos.getIdReposicion()).orElseThrow(() -> error("La reposición no existe"));
+            if (datos.getTipoMovimiento() != TipoMovimiento.CARGA
+                    || reposicion.getTipo() != SeguimientoSilo.Tipo.REPOSICION
+                    || !java.util.Objects.equals(reposicion.getIdSilo(), silo.getId())
+                    || reposicion.getEstado() != SeguimientoSilo.Estado.PROGRAMADA)
+                throw error("Selecciona una reposición programada de este silo y registra una carga");
+            try {
+                recepcion = RecepcionReposicion.calcular(reposicion.getCantidadProgramada(), reposicion.getCantidadRecibida(), cantidad);
+            } catch (IllegalArgumentException e) { throw error(e.getMessage()); }
+        }
         LocalDateTime ahora = LocalDateTime.now();
         EstadoSilo estadoAnterior = silo.getEstadoSilo();
 
         double porcentaje = (nivelPosterior / capacidad) * 100;
-        EstadoSilo nuevoEstado = calcularEstado(porcentaje);
+        EstadoSilo nuevoEstado = PoliticaNivel.calcular(porcentaje);
 
         silo.setNivelActual(nivelPosterior);
         silo.setEstadoSilo(nuevoEstado);
@@ -120,6 +145,8 @@ public class MovimientoService {
         movimiento.setTipoMovimiento(datos.getTipoMovimiento());
         movimiento.setCantidad(cantidad);
         movimiento.setFecha(ahora);
+        movimiento.setObservaciones(observaciones);
+        movimiento.setIdReposicion(datos.getIdReposicion());
 
         // Los niveles se calculan en el servidor.
         movimiento.setNivelAnterior(nivelAnterior);
@@ -128,6 +155,15 @@ public class MovimientoService {
         Movimiento guardado =
                 movimientoRepository.save(movimiento);
 
+        if (reposicion != null) {
+            reposicion.setCantidadRecibida(recepcion.recibida());
+            reposicion.setEstado(recepcion.completa() ? SeguimientoSilo.Estado.COMPLETADA : SeguimientoSilo.Estado.PROGRAMADA);
+            // Se conserva la última carga; todas las cargas mantienen idReposicion en su propio registro.
+            reposicion.setIdMovimiento(guardado.getId());
+            reposicion.setRespuesta(recepcion.completa() ? "Recepción completa" : "Recepción parcial; falta recibir alimento");
+            reposicion.setFechaActualizacion(ahora);
+            seguimientos.save(reposicion);
+        }
         if (nuevoEstado != estadoAnterior) {
             Alerta alerta = new Alerta();
             alerta.setIdSilo(silo.getId());
@@ -159,18 +195,6 @@ public class MovimientoService {
         }
 
         return guardado;
-    }
-
-    private EstadoSilo calcularEstado(double porcentaje) {
-        if (porcentaje < 20) {
-            return EstadoSilo.CRITICO;
-        }
-
-        if (porcentaje < 40) {
-            return EstadoSilo.ADVERTENCIA;
-        }
-
-        return EstadoSilo.NORMAL;
     }
 
     private ResponseStatusException error(String mensaje) {

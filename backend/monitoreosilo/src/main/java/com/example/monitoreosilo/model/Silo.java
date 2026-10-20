@@ -14,6 +14,8 @@ public class Silo {
     private Long id;
     private Long idGranja;
     private String codigo;
+    @Column(length = 120)
+    private String tipoAlimento = "No informado";
     private double capacidadTotal;
     private double nivelActual;
     @Enumerated(EnumType.STRING)
@@ -23,6 +25,6 @@ public class Silo {
 
     @Transient
     public double getPorcentajeDisponible() {
-        return (nivelActual / capacidadTotal) * 100;
+        return capacidadTotal > 0 ? (nivelActual / capacidadTotal) * 100 : 0;
     }
 }

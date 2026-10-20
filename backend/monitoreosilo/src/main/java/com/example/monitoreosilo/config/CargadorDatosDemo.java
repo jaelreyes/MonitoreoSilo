@@ -2,140 +2,82 @@ package com.example.monitoreosilo.config;
 
 import com.example.monitoreosilo.model.*;
 import com.example.monitoreosilo.repository.*;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
-
+import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.List;
 
-/**
- * Carga datos ficticios de demostración solo si las tablas están vacías.
- * Contraseña de todos los usuarios de prueba: 1234
- */
+/** Demo académica incremental: no borra niveles, usuarios ni históricos existentes. */
 @Component
+@ConditionalOnProperty(name = "app.demo.enabled", havingValue = "true", matchIfMissing = true)
 public class CargadorDatosDemo implements CommandLineRunner {
-
-    private static final String PASSWORD_DEMO = "1234";
-
-    @Autowired
-    private GranjaRepository granjaRepository;
-
-    @Autowired
-    private SiloRepository siloRepository;
-
-    @Autowired
-    private UsuarioRepository usuarioRepository;
-
-    @Autowired
-    private MovimientoRepository movimientoRepository;
-
-    @Autowired
-    private AlertaRepository alertaRepository;
-
-    @Override
+    private final GranjaRepository granjas;
+    private final SiloRepository silos;
+    private final UsuarioRepository usuarios;
+    private final MovimientoRepository movimientos;
+    private final AlertaRepository alertas;
+    public CargadorDatosDemo(GranjaRepository granjas, SiloRepository silos, UsuarioRepository usuarios,
+                             MovimientoRepository movimientos, AlertaRepository alertas) {
+        this.granjas = granjas; this.silos = silos; this.usuarios = usuarios;
+        this.movimientos = movimientos; this.alertas = alertas;
+    }
+    @Override @Transactional
     public void run(String... args) {
-        if (granjaRepository.count() > 0) {
-            System.out.println("[Demo] Ya hay datos cargados, no se hace nada.");
-            return;
+        String[] nombres = {"Granja Melipilla", "Granja Rancagua", "Granja Talca"};
+        String[] ubicaciones = {"Melipilla, Región Metropolitana", "Rancagua, Región de O'Higgins", "Talca, Región del Maule"};
+        String[] prefijos = {"MEL", "RAN", "TAL"};
+        String[] ruts = {"11111111-1", "44444444-4", "55555555-5"};
+        double[] niveles = {0.75, 0.25, 0.15, 0.30};
+        Long primeraGranja = null;
+        for (int g = 0; g < 3; g++) {
+            final int indice = g;
+            Granja granja = granjas.findAll().stream().filter(x -> nombres[indice].equals(x.getNombre()))
+                    .findFirst().orElseGet(() -> {
+                        Granja nueva = new Granja(); nueva.setNombre(nombres[indice]);
+                        nueva.setUbicacion(ubicaciones[indice]); return granjas.save(nueva);
+                    });
+            if (primeraGranja == null) primeraGranja = granja.getId();
+            Usuario operario = usuario(ruts[g], "Operario " + prefijos[g], RolUsuario.OPERARIO, granja.getId());
+            for (int n = 1; n <= 4; n++) {
+                String codigo = "SIL-" + prefijos[g] + "-0" + n;
+                if (silos.findByIdGranja(granja.getId()).stream().anyMatch(x -> codigo.equals(x.getCodigo()))) continue;
+                Silo silo = new Silo(); silo.setIdGranja(granja.getId()); silo.setCodigo(codigo);
+                silo.setCapacidadTotal(20000); silo.setNivelActual(20000 * niveles[n-1]);
+                silo.setTipoAlimento(n % 2 == 0 ? "Alimento de engorda" : "Alimento de crecimiento");
+                silo.setFechaActualizacion(LocalDateTime.now());
+                silo.setEstadoSilo(PoliticaNivel.calcular(silo.getPorcentajeDisponible())); silos.save(silo);
+                // Siete días completos. Niveles consecutivos terminan en el nivel actual del silo.
+                double nivel = silo.getNivelActual() + 7 * 100;
+                for (int d = 7; d >= 1; d--) {
+                    Movimiento m = new Movimiento(); m.setIdSilo(silo.getId()); m.setIdUsuario(operario.getId());
+                    m.setTipoMovimiento(TipoMovimiento.CONSUMO); m.setCantidad(100.0);
+                    m.setFecha(LocalDateTime.now().toLocalDate().minusDays(d).atTime(18,0));
+                    m.setNivelAnterior(nivel); nivel -= 100; m.setNivelPosterior(nivel);
+                    m.setObservaciones("Registro de consumo"); movimientos.save(m);
+                }
+                if (silo.getEstadoSilo() != EstadoSilo.NORMAL) {
+                    Alerta a = new Alerta(); a.setIdSilo(silo.getId()); a.setTipo(silo.getEstadoSilo());
+                    a.setLeida(false); a.setFecha(LocalDateTime.now());
+                    a.setMensaje("Nivel inicial del silo " + codigo + " al " + Math.round(silo.getPorcentajeDisponible()) + "%");
+                    alertas.save(a);
+                }
+            }
         }
-
-        System.out.println("[Demo] Cargando datos ficticios...");
-
-        Granja melipilla = granjaRepository.save(construirGranja("Granja Melipilla", "Melipilla, Región Metropolitana"));
-        Granja rancagua = granjaRepository.save(construirGranja("Granja Rancagua", "Rancagua, Región de O'Higgins"));
-
-        LocalDateTime ahora = LocalDateTime.now();
-
-        List<Silo> silos = List.of(
-                siloRepository.save(construirSilo(melipilla, "SIL-MEL-01", 30_000, 25_500, ahora)),
-                siloRepository.save(construirSilo(melipilla, "SIL-MEL-02", 20_000, 6_400, ahora)),
-                siloRepository.save(construirSilo(rancagua, "SIL-RAN-01", 40_000, 33_000, ahora)),
-                siloRepository.save(construirSilo(rancagua, "SIL-RAN-02", 18_000, 2_100, ahora))
-        );
-
-        Usuario operario = crearUsuario("11111111-1", "Carla Operario", RolUsuario.OPERARIO, melipilla.getId());
-        Usuario supervisor = crearUsuario("22222222-2", "Diego Supervisor", RolUsuario.SUPERVISOR, melipilla.getId());
-        Usuario jefatura = crearUsuario("33333333-3", "Javiera Jefatura", RolUsuario.JEFATURA, rancagua.getId());
-
-        movimientoRepository.save(construirMovimiento(silos.get(0).getId(), TipoMovimiento.CARGA, 8_000, ahora.minusDays(1), supervisor.getId()));
-        movimientoRepository.save(construirMovimiento(silos.get(1).getId(), TipoMovimiento.CONSUMO, 1_800, ahora.minusHours(3), operario.getId()));
-        movimientoRepository.save(construirMovimiento(silos.get(2).getId(), TipoMovimiento.CARGA, 12_000, ahora.minusDays(2), supervisor.getId()));
-        movimientoRepository.save(construirMovimiento(silos.get(3).getId(), TipoMovimiento.DESCARGA, 900, ahora.minusHours(1), supervisor.getId()));
-
-        alertaRepository.save(alertaSegunNivel(silos.get(1), ahora.minusHours(3)));
-        alertaRepository.save(alertaSegunNivel(silos.get(3), ahora.minusHours(2)));
-
-        System.out.println("[Demo] Datos cargados. Usuarios de prueba (password " + PASSWORD_DEMO + "):");
-        System.out.println("   Operario (RUT " + operario.getRut() + "): " + operario.getNombre());
-        System.out.println("   Supervisor (RUT " + supervisor.getRut() + "): " + supervisor.getNombre());
-        System.out.println("   Jefatura (RUT " + jefatura.getRut() + "): " + jefatura.getNombre());
+        usuario("22222222-2", "Diego Supervisor", RolUsuario.SUPERVISOR, primeraGranja);
+        usuario("33333333-3", "Javiera Jefatura", RolUsuario.JEFATURA, primeraGranja);
+        // Nueva referencia del docente. No se altera la fecha de medición ni las alertas históricas.
+        for (Silo s : silos.findAll()) {
+            if (s.getTipoAlimento() == null || s.getTipoAlimento().isBlank() || s.getTipoAlimento().equals("No informado"))
+                s.setTipoAlimento("Alimento balanceado");
+            s.setEstadoSilo(PoliticaNivel.calcular(s.getPorcentajeDisponible())); silos.save(s);
+        }
     }
-
-    private Granja construirGranja(String nombre, String ubicacion) {
-        Granja granja = new Granja();
-        granja.setNombre(nombre);
-        granja.setUbicacion(ubicacion);
-        return granja;
-    }
-
-    private Usuario crearUsuario(String rut, String nombre, RolUsuario rol, Long idGranja) {
-        Usuario usuario = new Usuario();
-        usuario.setRut(rut);
-        usuario.setNombre(nombre);
-        usuario.setRol(rol);
-        usuario.setIdGranja(idGranja);
-        usuario.asignarPassword(PASSWORD_DEMO);
-        return usuarioRepository.save(usuario);
-    }
-
-    private Silo construirSilo(Granja granja, String codigo, double capacidad, double nivel, LocalDateTime fecha) {
-        Silo silo = new Silo();
-        silo.setIdGranja(granja.getId());
-        silo.setCodigo(codigo);
-        silo.setCapacidadTotal(capacidad);
-        silo.setNivelActual(nivel);
-        silo.setEstadoSilo(estadoSegunPorcentaje(silo.getPorcentajeDisponible()));
-        silo.setFechaActualizacion(fecha);
-        return silo;
-    }
-
-    private Movimiento construirMovimiento(Long idSilo, TipoMovimiento tipo, double cantidad,
-                                           LocalDateTime fecha, Long idUsuario) {
-        Movimiento movimiento = new Movimiento();
-        movimiento.setIdSilo(idSilo);
-        movimiento.setTipoMovimiento(tipo);
-        movimiento.setCantidad(cantidad);
-        movimiento.setFecha(fecha);
-        movimiento.setIdUsuario(idUsuario);
-        return movimiento;
-    }
-
-    private Alerta alertaSegunNivel(Silo silo, LocalDateTime fecha) {
-        double porcentaje = silo.getPorcentajeDisponible();
-        EstadoSilo estado = silo.getEstadoSilo();
-
-        Alerta alerta = new Alerta();
-        alerta.setIdSilo(silo.getId());
-        alerta.setTipo(estado);
-        alerta.setMensaje(mensajeSegunEstado(silo.getCodigo(), porcentaje, estado));
-        alerta.setFecha(fecha);
-        alerta.setLeida(false);
-        return alerta;
-    }
-
-    private String mensajeSegunEstado(String codigo, double porcentaje, EstadoSilo estado) {
-        long pct = Math.round(porcentaje);
-        return switch (estado) {
-            case CRITICO -> "Silo " + codigo + " en " + pct + "% de su capacidad. Riesgo de desabastecimiento.";
-            case ADVERTENCIA -> "Silo " + codigo + " en " + pct + "% de su capacidad. Programar reposición.";
-            case NORMAL -> "Silo " + codigo + " estable en " + pct + "% de su capacidad.";
-        };
-    }
-
-    private EstadoSilo estadoSegunPorcentaje(double porcentaje) {
-        if (porcentaje < 20) return EstadoSilo.CRITICO;
-        if (porcentaje < 40) return EstadoSilo.ADVERTENCIA;
-        return EstadoSilo.NORMAL;
+    private Usuario usuario(String rut, String nombre, RolUsuario rol, Long idGranja) {
+        return usuarios.findByRut(rut).orElseGet(() -> {
+            Usuario u = new Usuario(); u.setRut(rut); u.setNombre(nombre); u.setRol(rol);
+            u.setIdGranja(idGranja); u.asignarPassword("1234"); return usuarios.save(u);
+        });
     }
 }

@@ -35,14 +35,25 @@ public class AccesoApi {
                 new ResponseStatusException(HttpStatus.NOT_FOUND, "El silo no existe"));
         exigirGranja(silo.getIdGranja()); return silo;
     }
+    public void exigirSupervisor() {
+        if (usuario().getRol() != RolUsuario.SUPERVISOR)
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Solo supervisores pueden gestionar reposiciones e incidencias");
+    }
+    public void exigirRevisionAlerta() {
+        if (usuario().getRol() == RolUsuario.JEFATURA)
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Jefatura tiene acceso de consulta");
+    }
+    public void exigirReporteIncidencia() {
+        if (usuario().getRol() == RolUsuario.JEFATURA)
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Jefatura tiene acceso de consulta");
+    }
     public void exigirOperario() {
         RolUsuario rol = usuario().getRol();
 
-        if (rol != RolUsuario.OPERARIO
-                && rol != RolUsuario.JEFATURA) {
+        if (rol != RolUsuario.OPERARIO) {
             throw new ResponseStatusException(
                     HttpStatus.FORBIDDEN,
-                    "Solo operarios y jefatura pueden registrar movimientos"
+                    "Solo operarios pueden registrar movimientos"
             );
         }
     }

@@ -27,6 +27,7 @@ public class AlertaController {
     public List<Alerta> obtenerNoLeidas() { return permitidas(alertas.findByLeidaFalse()); }
     @PutMapping("/{id}/marcar-leida")
     public Alerta marcarLeida(@PathVariable Long id) {
+        acceso.exigirRevisionAlerta();
         Alerta alerta = alertas.findById(id).orElseThrow(() ->
                 new ResponseStatusException(HttpStatus.NOT_FOUND, "La alerta no existe"));
         acceso.exigirSilo(alerta.getIdSilo()); alerta.setLeida(true); return alertas.save(alerta);

@@ -30,6 +30,10 @@ public class Movimiento {
 
     private Double nivelPosterior;
 
+    @Column(length = 500)
+    private String observaciones;
+    private Long idReposicion;
+
     @PrePersist
     public void asignarFechaSiFalta() {
         if (fecha == null) {
