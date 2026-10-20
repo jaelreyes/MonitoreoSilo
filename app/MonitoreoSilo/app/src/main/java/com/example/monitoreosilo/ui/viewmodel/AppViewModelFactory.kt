@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import com.example.monitoreosilo.data.AppDatabase
 import com.example.monitoreosilo.network.RetrofitClient
+import com.example.monitoreosilo.repository.SeguimientoRepository
 import com.example.monitoreosilo.repository.AlertaRepository
 import com.example.monitoreosilo.repository.GranjaRepository
 import com.example.monitoreosilo.repository.MovimientoRepository
@@ -18,6 +19,9 @@ class AppViewModelFactory(context: Context) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         return when {
+            modelClass.isAssignableFrom(SeguimientoViewModel::class.java) ->
+                SeguimientoViewModel(SeguimientoRepository(database.seguimientoDao(), apiService),
+                    SiloRepository(database.siloDao(), apiService), GranjaRepository(database.granjaDao(), apiService)) as T
             modelClass.isAssignableFrom(SesionViewModel::class.java) ->
                 SesionViewModel(database.usuarioDao(), apiService, appContext) as T
             modelClass.isAssignableFrom(SeleccionMovimientoViewModel::class.java) ->
@@ -30,13 +34,15 @@ class AppViewModelFactory(context: Context) : ViewModelProvider.Factory {
             modelClass.isAssignableFrom(SiloDetailViewModel::class.java) ->
                 SiloDetailViewModel(
                     SiloRepository(database.siloDao(), apiService),
-                    MovimientoRepository(database.movimientoDao(), apiService)
+                    MovimientoRepository(database.movimientoDao(), apiService),
+                    GranjaRepository(database.granjaDao(), apiService)
                 ) as T
             modelClass.isAssignableFrom(MovimientoViewModel::class.java) ->
                 MovimientoViewModel(
                     MovimientoRepository(database.movimientoDao(), apiService),
                     SiloRepository(database.siloDao(), apiService),
-                    GranjaRepository(database.granjaDao(), apiService)
+                    GranjaRepository(database.granjaDao(), apiService),
+                    SeguimientoRepository(database.seguimientoDao(), apiService)
                 ) as T
             modelClass.isAssignableFrom(AlertaViewModel::class.java) ->
                 AlertaViewModel(

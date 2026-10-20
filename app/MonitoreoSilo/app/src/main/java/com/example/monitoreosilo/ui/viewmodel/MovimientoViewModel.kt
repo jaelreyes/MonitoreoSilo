@@ -8,6 +8,9 @@ import com.example.monitoreosilo.network.NuevoMovimientoRequest
 import com.example.monitoreosilo.repository.GranjaRepository
 import com.example.monitoreosilo.repository.MovimientoRepository
 import com.example.monitoreosilo.repository.SiloRepository
+import com.example.monitoreosilo.repository.SeguimientoRepository
+import com.example.monitoreosilo.model.cantidadPendiente
+import com.example.monitoreosilo.model.SeguimientoSilo
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
@@ -17,7 +20,9 @@ data class MovimientoFormularioUiState(
     val idSilo: Long = 0,
     val idUsuario: Long = 0,
     val tipo: TipoMovimiento = TipoMovimiento.CARGA,
-    val cantidadTexto: String = ""
+    val cantidadTexto: String = "",
+    val observaciones: String = "",
+    val idReposicion: Long? = null
 )
 
 data class MovimientoErrores(val cantidad: String? = null, val general: String? = null)
@@ -25,16 +30,23 @@ data class MovimientoErrores(val cantidad: String? = null, val general: String? 
 class MovimientoViewModel(
     private val movimientoRepository: MovimientoRepository,
     private val siloRepository: SiloRepository,
-    private val granjaRepository: GranjaRepository
+    private val granjaRepository: GranjaRepository,
+    private val seguimientoRepository: SeguimientoRepository
 ) : ViewModel() {
     private val _formulario = MutableStateFlow(MovimientoFormularioUiState())
     val formulario = _formulario.asStateFlow()
 
-    fun iniciarFormulario(idSilo: Long, idUsuario: Long) {
+    private var reposicionInicialAplicada: Long? = null
+    fun iniciarFormulario(idSilo: Long, idUsuario: Long, idReposicionInicial: Long? = null) {
         if (_formulario.value.idSilo != idSilo || _formulario.value.idUsuario != idUsuario) {
             _formulario.value = MovimientoFormularioUiState(idSilo, idUsuario)
+            reposicionInicialAplicada = null
             limpiarError()
             resetearResultado()
+        }
+        if (idReposicionInicial != null && reposicionInicialAplicada != idReposicionInicial) {
+            _formulario.value = _formulario.value.copy(tipo = TipoMovimiento.CARGA, idReposicion = idReposicionInicial)
+            reposicionInicialAplicada = idReposicionInicial
         }
         cargarContexto(idSilo)
     }
@@ -45,12 +57,20 @@ class MovimientoViewModel(
     }
     fun cambiarTipo(tipo: TipoMovimiento) {
         if (_guardando.value) return
-        _formulario.value = _formulario.value.copy(tipo = tipo)
+        _formulario.value = _formulario.value.copy(tipo = tipo, idReposicion = null)
         limpiarError()
+    }
+    fun cambiarObservaciones(texto: String) {
+        if (!_guardando.value && texto.length <= 500) _formulario.value = _formulario.value.copy(observaciones = texto)
+    }
+    fun elegirReposicion(id: Long?) {
+        if (!_guardando.value && _formulario.value.tipo == TipoMovimiento.CARGA)
+            _formulario.value = _formulario.value.copy(idReposicion = id)
     }
     fun prepararConfirmacion(): Boolean {
         limpiarError()
-        return validarCantidad(_formulario.value.cantidadTexto)
+        if (!validarCantidad(_formulario.value.cantidadTexto)) return false
+        return validarRecepcion(convertirCantidad(_formulario.value.cantidadTexto) ?: return false)
     }
     fun guardarFormulario() {
         val datos = _formulario.value
@@ -76,12 +96,35 @@ class MovimientoViewModel(
         if (id != null) siloRepository.obtenerSiloPorId(id) else flowOf(null)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val reposiciones: StateFlow<List<SeguimientoSilo>> = _idSilo.flatMapLatest { id ->
+        if (id == null) flowOf(emptyList<SeguimientoSilo>()) else seguimientoRepository.obtener(id)
+    }.map { lista -> lista.filter { it.tipo == "REPOSICION" && it.estado == "PROGRAMADA" } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     val nombreGranja: StateFlow<String> = combine(silo, granjaRepository.obtenerGranjas()) { silo, granjas ->
         silo?.let { datos -> granjas.firstOrNull { it.id == datos.idGranja }?.nombre ?: "Granja #${datos.idGranja}" } ?: ""
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
 
     fun cargarContexto(idSilo: Long) {
+        val cambia = _idSilo.value != idSilo
         _idSilo.value = idSilo.takeIf { it > 0L }
+        if (cambia && idSilo > 0) actualizarReposiciones()
+    }
+
+    private val _actualizandoReposiciones = MutableStateFlow(false)
+    val actualizandoReposiciones = _actualizandoReposiciones.asStateFlow()
+    fun actualizarReposiciones() {
+        val id = _idSilo.value ?: return
+        if (_guardando.value || _actualizandoReposiciones.value) return
+        _actualizandoReposiciones.value = true
+        viewModelScope.launch {
+            try {
+                val r = seguimientoRepository.sincronizar(id)
+                if (_idSilo.value == id) _error.value = if (r.isFailure)
+                    "No se pudieron actualizar las reposiciones. Comprueba la conexión y vuelve a intentar." else null
+            } finally { _actualizandoReposiciones.value = false }
+        }
     }
 
     private fun convertirCantidad(texto: String): Double? =
@@ -98,6 +141,20 @@ class MovimientoViewModel(
         return _errorCantidad.value == null
     }
 
+    private fun validarRecepcion(cantidad: Double): Boolean {
+        val datos = _formulario.value
+        val id = datos.idReposicion ?: return true
+        val reposicion = reposiciones.value.firstOrNull { it.id == id && it.idSilo == datos.idSilo }
+        val pendiente = reposicion?.cantidadPendiente()
+        if (datos.tipo != TipoMovimiento.CARGA || pendiente == null || pendiente <= 0) {
+            _error.value = "Esta reposición ya no está disponible para recibir alimento. Actualiza la lista."; return false
+        }
+        if (java.math.BigDecimal.valueOf(cantidad).compareTo(java.math.BigDecimal.valueOf(pendiente)) > 0) {
+            _errorCantidad.value = "La cantidad supera los kilos pendientes de esta reposición."; return false
+        }
+        return true
+    }
+
     fun registrarMovimiento(idSilo: Long, tipo: TipoMovimiento, cantidad: Double, idUsuario: Long) {
         if (_guardando.value) return
         limpiarError()
@@ -110,12 +167,16 @@ class MovimientoViewModel(
             _error.value = "No se pudo identificar el silo o el usuario."
             return
         }
+        val extras = _formulario.value
+        if (extras.idReposicion != null && !validarRecepcion(cantidad)) return
         _guardando.value = true
         viewModelScope.launch {
             try {
                 val request = NuevoMovimientoRequest(
                     idSilo = idSilo, tipoMovimiento = tipo.name,
-                    cantidad = cantidad, idUsuario = idUsuario
+                    cantidad = cantidad, idUsuario = idUsuario,
+                    observaciones = extras.observaciones,
+                    idReposicion = extras.idReposicion.takeIf { tipo == TipoMovimiento.CARGA && extras.idSilo == idSilo }
                 )
                 val respuesta = movimientoRepository.registrarMovimiento(request)
                 if (respuesta.isFailure) {
@@ -125,6 +186,7 @@ class MovimientoViewModel(
                 // El servidor confirmó el guardado. No se pide repetirlo si falla el refresco.
                 try {
                     movimientoRepository.sincronizarMovimientos(idSilo)
+                    seguimientoRepository.sincronizar(idSilo)
                     val siloLocal = siloRepository.obtenerSiloPorId(idSilo).first()
                     if (siloLocal != null) siloRepository.sincronizarSilosPorGranja(siloLocal.idGranja)
                 } catch (e: CancellationException) {

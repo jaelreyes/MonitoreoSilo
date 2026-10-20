@@ -94,8 +94,7 @@ fun AppNavigation(
                 usuarioActual?.rol == RolUsuario.JEFATURA
 
     val puedeRegistrarMovimiento =
-        usuarioActual?.rol == RolUsuario.OPERARIO ||
-                usuarioActual?.rol == RolUsuario.JEFATURA
+        usuarioActual?.rol == RolUsuario.OPERARIO
 
     val idGranjaActiva =
         if (puedeElegirGranja) {
@@ -468,7 +467,7 @@ fun AppNavigation(
                                         }
                                     )
                                 } else {
-                                    MensajeAcceso("Solo operarios y jefatura pueden registrar movimientos.")
+                                    MensajeAcceso("Solo operarios pueden registrar movimientos.")
                                 }
                             }
 
@@ -526,6 +525,7 @@ fun AppNavigation(
                                         viewModel = detailViewModel,
                                         idSilo = idSilo,
                                         puedeRegistrarMovimiento = puedeRegistrarMovimiento,
+                                        onVerSeguimiento = { navController.navigate("seguimiento/$idSilo") { launchSingleTop = true } },
                                         onRegistrarMovimiento = {
                                             navController.navigate(
                                                 AppRoutes.registrarMovimiento(idSilo)
@@ -548,6 +548,13 @@ fun AppNavigation(
                                 val idSilo = entrada.arguments
                                     ?.getLong("idSilo") ?: 0L
 
+                                val idReposicionInicial = remember(entrada) {
+                                    entrada.savedStateHandle.get<Long>("reposicion_inicial")
+                                        ?: navController.previousBackStackEntry?.savedStateHandle
+                                            ?.remove<Long>("reposicion_para_recibir")?.also {
+                                                entrada.savedStateHandle["reposicion_inicial"] = it
+                                            }
+                                }
                                 val movimientoViewModel: MovimientoViewModel =
                                     viewModel(factory = factory)
 
@@ -557,6 +564,7 @@ fun AppNavigation(
                                             viewModel = movimientoViewModel,
                                             idSilo = idSilo,
                                             idUsuario = usuario.id,
+                                            idReposicionInicial = idReposicionInicial,
                                             onConfirmarMovimiento = {
                                                 navController.navigate("confirmar_movimiento/$idSilo") {
                                                     launchSingleTop = true
@@ -607,12 +615,25 @@ fun AppNavigation(
                                 }
                             }
 
+                            composable("seguimiento/{idSilo}", arguments = listOf(navArgument("idSilo") { type = NavType.LongType })) { entrada ->
+                                val idSilo = entrada.arguments?.getLong("idSilo") ?: 0L
+                                val usuario = usuarioActual
+                                val seguimientoViewModel: SeguimientoViewModel = viewModel(factory = factory)
+                                if (usuario != null && idSilo > 0) SeguimientoScreen(
+                                    seguimientoViewModel, idSilo, usuario.rol,
+                                    onRegistrarRecepcion = if (puedeRegistrarMovimiento) ({ idReposicion: Long ->
+                                        entrada.savedStateHandle["reposicion_para_recibir"] = idReposicion
+                                        navController.navigate(AppRoutes.registrarMovimiento(idSilo)) { launchSingleTop = true }
+                                    }) else null
+                                )
+                            }
                             composable(AppRoutes.ALERTAS) {
                                 val alertaViewModel: AlertaViewModel =
                                     viewModel(factory = factory)
 
                                 if (usuarioActual != null) {
                                     AlertasScreen(
+                                        puedeMarcarLeida = usuarioActual?.rol != RolUsuario.JEFATURA,
                                         viewModel = alertaViewModel,
                                         idGranja = idGranjaActiva,
                                         puedeElegirGranja = puedeElegirGranja,

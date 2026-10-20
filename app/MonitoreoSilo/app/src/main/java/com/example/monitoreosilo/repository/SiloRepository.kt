@@ -73,7 +73,8 @@ class SiloRepository(
                     nivelActual = dto.nivelActual,
                     estadoSilo = EstadoSilo.valueOf(dto.estadoSilo),
                     fechaActualizacion =
-                        LocalDateTime.parse(dto.fechaActualizacion)
+                        LocalDateTime.parse(dto.fechaActualizacion),
+                    tipoAlimento = dto.tipoAlimento
                 )
             }
 

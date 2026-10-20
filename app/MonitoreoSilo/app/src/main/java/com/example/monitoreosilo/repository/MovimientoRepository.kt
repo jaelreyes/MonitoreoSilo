@@ -101,7 +101,9 @@ class MovimientoRepository(
             fecha = LocalDateTime.parse(fecha),
             idUsuario = idUsuario,
             nivelAnterior = nivelAnterior,
-            nivelPosterior = nivelPosterior
+            nivelPosterior = nivelPosterior,
+            observaciones = observaciones,
+            idReposicion = idReposicion
         )
     }
 

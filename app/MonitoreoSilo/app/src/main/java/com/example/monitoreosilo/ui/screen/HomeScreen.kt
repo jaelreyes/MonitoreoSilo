@@ -51,7 +51,7 @@ fun HomeScreen(
     val indicacion = when (usuario.rol) {
         RolUsuario.OPERARIO -> "Consulta tus silos y registra las entradas o salidas de alimento."
         RolUsuario.SUPERVISOR -> "Revisa los avisos y consulta las granjas para coordinar la reposición."
-        RolUsuario.JEFATURA -> "Consulta disponibilidad, planifica reposiciones y prepara reportes."
+        RolUsuario.JEFATURA -> "Consulta disponibilidad, consumos y reportes para apoyar decisiones."
     }
     val escala = LocalDensity.current.fontScale
     val configuracion = LocalConfiguration.current
@@ -79,24 +79,24 @@ fun HomeScreen(
         val accesos: @Composable () -> Unit = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Accesos rápidos", style = MaterialTheme.typography.titleMedium)
-                if (usuario.rol == RolUsuario.OPERARIO || usuario.rol == RolUsuario.JEFATURA) {
+                if (usuario.rol == RolUsuario.OPERARIO) {
                     AccesoInicio("Nuevo movimiento",
                         if (usuario.rol == RolUsuario.OPERARIO) "Selecciona un silo de tu granja." else "Elige una granja y un silo.",
                         Icons.Default.AddCircleOutline, onClick = onNuevoMovimiento)
                 }
                 when (usuario.rol) {
                     RolUsuario.OPERARIO -> {
-                        AccesoInicio("Mis silos", "Consulta niveles y registra movimientos.", iconoSilo, true, onVerSilos)
+                        AccesoInicio("Mis silos", "Niveles, movimientos e incidencias.", iconoSilo, true, onVerSilos)
                         AccesoInicio("Alertas", "", Icons.Default.Notifications, onClick = onVerAlertas)
                     }
                     RolUsuario.SUPERVISOR -> {
                         AccesoInicio("Revisar alertas", "Avisos por granja y silo.", Icons.Default.Notifications, true, onVerAlertas)
                         AccesoInicio("Granjas", "", iconoGranja, onClick = onVerGranjas)
-                        AccesoInicio("Silos", "", iconoSilo, onClick = onVerSilos)
+                        AccesoInicio("Silos", "Elige un silo para gestionar incidencias y reposiciones.", iconoSilo, onClick = onVerSilos)
                     }
                     RolUsuario.JEFATURA -> {
                         AccesoInicio("Resumen y reportes", "Alimento disponible y reportes PDF.", Icons.Default.BarChart, true, onVerResumen)
-                        AccesoInicio("Silos y movimientos", "", iconoSilo, onClick = onVerSilos)
+                        AccesoInicio("Consultar silos", "Niveles, incidencias y reposiciones.", iconoSilo, onClick = onVerSilos)
                         AccesoInicio("Alertas", "", Icons.Default.Notifications, onClick = onVerAlertas)
                         AccesoInicio("Granjas", "", iconoGranja, onClick = onVerGranjas)
                     }

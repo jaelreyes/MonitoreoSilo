@@ -14,6 +14,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.ui.res.painterResource
+import com.example.monitoreosilo.R
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -183,6 +187,7 @@ fun ResumenScreen(
         contentAlignment = Alignment.TopCenter
     ) {
         val pantallaAmplia = maxWidth >= 600.dp && escalaTexto <= 1.3f
+        val selectoresEnFila = maxWidth >= 440.dp && escalaTexto <= 1.15f
 
         Column(
             modifier = Modifier
@@ -222,7 +227,7 @@ fun ResumenScreen(
             )
 
             DistribucionResumen(
-                amplia = pantallaAmplia,
+                amplia = selectoresEnFila,
                 primera = {
             Column(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -240,7 +245,10 @@ fun ResumenScreen(
                         modifier = Modifier.fillMaxWidth(),
                         shape = MaterialTheme.shapes.small
                     ) {
-                        Text(nombreGranja)
+                        Icon(painterResource(R.drawable.ic_granja), contentDescription = null, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(nombreGranja, modifier = Modifier.weight(1f), textAlign = TextAlign.Start)
+                        Icon(Icons.Default.ExpandMore, contentDescription = null)
                     }
 
                     DropdownMenu(
@@ -289,13 +297,13 @@ fun ResumenScreen(
                         modifier = Modifier.fillMaxWidth(),
                         shape = MaterialTheme.shapes.small
                     ) {
+                        Icon(painterResource(R.drawable.ic_silo), contentDescription = null, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
                         Text(
-                            if (seleccionLista) {
-                                siloActual?.codigo ?: "Todos los silos"
-                            } else {
-                                "Cargando selección…"
-                            }
+                            if (seleccionLista) siloActual?.codigo ?: "Todos los silos" else "Cargando selección…",
+                            modifier = Modifier.weight(1f), textAlign = TextAlign.Start
                         )
+                        Icon(Icons.Default.ExpandMore, contentDescription = null)
                     }
 
                     DropdownMenu(
@@ -488,26 +496,27 @@ fun ResumenScreen(
                             )
                         }
                     )
+                    Text("Consumo y disponibilidad", style = MaterialTheme.typography.titleLarge)
+                    Text("Estimación por silo", style = MaterialTheme.typography.bodyMedium,
+                        color = colores.onSurfaceVariant)
+                    AvisoResumenVisual("Se requieren 7 días completos con registros de consumo. No se incluyen las descargas.")
+                    resumen.silosDisponibles.filter {
+                        resumen.idSiloSeleccionado == null || it.id == resumen.idSiloSeleccionado
+                    }.sortedBy { it.codigo }.forEach { datos ->
+                        TarjetaEstimacion(datos, resumen.estimaciones[datos.id], numero)
+                    }
+                    Text("Las estimaciones pueden variar. Se calculan con los 7 días completos anteriores al corte.",
+                        style = MaterialTheme.typography.bodySmall, color = colores.onSurfaceVariant)
                 }
             } else {
-                Text(
-                    text = "Reporte PDF",
-                    style = MaterialTheme.typography.titleLarge
-                )
-
-                Text(
-                    text = "$nombreGranja · " +
-                            (siloActual?.codigo ?: "Todos los silos"),
-                    style = MaterialTheme.typography.bodyMedium
-                )
-
-                Text(
-                    text = "Incluye existencias, estado y actualización " +
-                            "de cada silo, y los totales de movimientos " +
-                            "de los últimos siete días.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colores.onSurfaceVariant
-                )
+                Text("Tu reporte PDF", style = MaterialTheme.typography.headlineSmall)
+                Text("Revisa la selección antes de guardar.", style = MaterialTheme.typography.bodyMedium,
+                    color = colores.onSurfaceVariant)
+                if (seleccionLista) {
+                    VistaPreviaReporte(nombreGranja, resumen, numero)
+                } else {
+                    AvisoResumenVisual("Cargando los datos de la selección…")
+                }
 
                 Button(
                     onClick = {
@@ -583,12 +592,14 @@ fun ResumenScreen(
                         .heightIn(min = 52.dp),
                     shape = MaterialTheme.shapes.small
                 ) {
+                    Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
                     Text(
                         when {
                             preparando -> "Preparando PDF…"
                             guardando -> "Guardando PDF…"
                             archivoPendiente != null -> "Elige dónde guardar…"
-                            else -> "Guardar reporte PDF"
+                            else -> "Guardar PDF"
                         }
                     )
                 }
@@ -639,8 +650,7 @@ fun ResumenScreen(
                 }
 
                 Text(
-                    text = "Actualiza antes de exportar. " +
-                            "Puedes elegir dónde guardar el documento.",
+                    text = "Elige dónde guardar el archivo.",
                     style = MaterialTheme.typography.bodySmall,
                     color = colores.onSurfaceVariant
                 )
@@ -739,9 +749,14 @@ private fun FilaMovimientoResumen(etiqueta: String, valor: String) {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(etiqueta, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        val tipo = when (etiqueta) {
+            "Cargas" -> com.example.monitoreosilo.model.TipoMovimiento.CARGA
+            "Descargas" -> com.example.monitoreosilo.model.TipoMovimiento.DESCARGA
+            else -> com.example.monitoreosilo.model.TipoMovimiento.CONSUMO
+        }
+        Box(Modifier.weight(1f)) { EtiquetaMovimiento(tipo) }
         Text(valor, modifier = Modifier.weight(1f), textAlign = TextAlign.End,
-            style = MaterialTheme.typography.titleMedium)
+            style = MaterialTheme.typography.titleMedium, color = estiloMovimiento(tipo).color)
     }
 }
 

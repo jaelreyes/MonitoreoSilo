@@ -4,6 +4,13 @@ import retrofit2.Response
 import retrofit2.http.*
 
 interface SiloApiService {
+    @GET("seguimientos/silo/{idSilo}")
+    suspend fun obtenerSeguimientos(@Path("idSilo") idSilo: Long): Response<List<SeguimientoDto>>
+    @POST("seguimientos")
+    suspend fun crearSeguimiento(@Body datos: NuevoSeguimientoRequest): Response<SeguimientoDto>
+    @PUT("seguimientos/{id}/cerrar")
+    suspend fun cerrarSeguimiento(@Path("id") id: Long, @Body datos: CerrarSeguimientoRequest): Response<SeguimientoDto>
+
     @POST("auth/login")
     suspend fun login(@Body request: LoginRequest): Response<UsuarioDto>
 

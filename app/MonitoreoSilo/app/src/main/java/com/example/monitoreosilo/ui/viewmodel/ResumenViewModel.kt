@@ -2,6 +2,8 @@ package com.example.monitoreosilo.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.monitoreosilo.model.EstimacionConsumo
+import com.example.monitoreosilo.model.estimarConsumo
 import com.example.monitoreosilo.model.EstadoSilo
 import com.example.monitoreosilo.model.Granja
 import com.example.monitoreosilo.model.Silo
@@ -29,7 +31,8 @@ data class ResumenUiState(
     val cargas7Dias: Double = 0.0,
     val descargas7Dias: Double = 0.0,
     val movimientos7Dias: Int = 0,
-    val fechaCorte: LocalDateTime = LocalDateTime.now()
+    val fechaCorte: LocalDateTime = LocalDateTime.now(),
+    val estimaciones: Map<Long, EstimacionConsumo> = emptyMap()
 ) {
     val porcentajeOcupacion: Double
         get() = if (capacidadTotal > 0) {
@@ -132,7 +135,8 @@ class ResumenViewModel(
                             }
                             .sumOf { it.cantidad },
                         movimientos7Dias = recientes.size,
-                        fechaCorte = fechaCorte
+                        fechaCorte = fechaCorte,
+                        estimaciones = seleccion.associate { it.id to estimarConsumo(it, movimientos, fechaCorte.toLocalDate()) }
                     )
                 }
             }

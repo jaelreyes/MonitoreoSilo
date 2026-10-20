@@ -13,6 +13,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.monitoreosilo.model.cantidadPendiente
+import java.text.NumberFormat
+import java.util.Locale
 import com.example.monitoreosilo.notificaciones.ProgramadorAlertas
 import com.example.monitoreosilo.ui.viewmodel.MovimientoViewModel
 
@@ -22,6 +25,8 @@ fun ConfirmarMovimientoScreen(
     onVolverEditar: () -> Unit,
     onMovimientoRegistrado: () -> Unit
 ) {
+    val reposiciones by viewModel.reposiciones.collectAsStateWithLifecycle()
+    val numero = remember { NumberFormat.getNumberInstance(Locale.forLanguageTag("es-CL")).apply { maximumFractionDigits = 3 } }
     val formulario by viewModel.formulario.collectAsStateWithLifecycle()
     val errores by viewModel.errores.collectAsStateWithLifecycle()
     val silo by viewModel.silo.collectAsStateWithLifecycle()
@@ -46,7 +51,7 @@ fun ConfirmarMovimientoScreen(
                 .verticalScroll(rememberScrollState()).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
-            Text("Confirmar movimiento", style = MaterialTheme.typography.headlineSmall)
+            Text(if (formulario.idReposicion != null) "Confirmar recepción" else "Confirmar movimiento", style = MaterialTheme.typography.headlineSmall)
             Text(listOf(nombreGranja, codigo).filter { it.isNotBlank() }.joinToString(" · "),
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             Card(
@@ -58,9 +63,30 @@ fun ConfirmarMovimientoScreen(
                     Text("Revisa antes de guardar", style = MaterialTheme.typography.titleMedium)
                     DatoConfirmacionMovimiento("Silo", codigo)
                     HorizontalDivider()
-                    DatoConfirmacionMovimiento("Tipo", etiquetaFormularioMovimiento(formulario.tipo))
+                    EtiquetaMovimiento(formulario.tipo)
                     HorizontalDivider()
-                    DatoConfirmacionMovimiento("Cantidad", "${formulario.cantidadTexto.trim()} kg")
+                    DatoConfirmacionMovimiento(if (formulario.idReposicion != null) "Recibido ahora" else "Cantidad", "${formulario.cantidadTexto.trim()} kg")
+                    if (formulario.observaciones.isNotBlank()) {
+                        HorizontalDivider()
+                        Text("Observaciones", style = MaterialTheme.typography.labelLarge)
+                        Text(formulario.observaciones)
+                    }
+                    formulario.idReposicion?.let {
+                        HorizontalDivider()
+                        Text("Reposición #$it", style = MaterialTheme.typography.titleMedium)
+                        val reposicion = reposiciones.firstOrNull { caso -> caso.id == it && caso.idSilo == formulario.idSilo }
+                        reposicion?.cantidadProgramada?.let { cantidad ->
+                            DatoConfirmacionMovimiento("Programada", "${numero.format(cantidad)} kg")
+                        }
+                        val pendiente = reposicion?.cantidadPendiente()
+                        val ahora = formulario.cantidadTexto.trim().replace(',', '.').toDoubleOrNull()
+                        if (pendiente != null && ahora != null && ahora.isFinite() && ahora > 0 && ahora <= pendiente) {
+                            val restante = java.math.BigDecimal.valueOf(pendiente).subtract(java.math.BigDecimal.valueOf(ahora)).toDouble()
+                            DatoConfirmacionMovimiento("Pendiente después", "${numero.format(restante)} kg")
+                            Text(if (restante == 0.0) "Esta recepción completará la reposición."
+                                else "La reposición continuará en curso por el alimento pendiente.")
+                        }
+                    }
                 }
             }
             Text("El nivel del silo se actualizará al guardar.", style = MaterialTheme.typography.bodyMedium)

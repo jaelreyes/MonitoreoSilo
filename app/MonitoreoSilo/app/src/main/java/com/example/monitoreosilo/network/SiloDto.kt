@@ -7,5 +7,6 @@ data class SiloDto(
     val capacidadTotal: Double,
     val nivelActual: Double,
     val estadoSilo: String,
-    val fechaActualizacion: String
+    val fechaActualizacion: String,
+    val tipoAlimento: String? = null
 )

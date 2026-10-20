@@ -1,0 +1,38 @@
+package com.example.monitoreosilo.repository
+import com.example.monitoreosilo.data.SeguimientoDao
+import com.example.monitoreosilo.model.SeguimientoSilo
+import com.example.monitoreosilo.network.*
+import kotlinx.coroutines.CancellationException
+import retrofit2.Response
+import org.json.JSONObject
+import java.io.IOException
+import java.time.LocalDateTime
+
+class SeguimientoRepository(private val dao: SeguimientoDao, private val api: SiloApiService) {
+    fun obtener(idSilo: Long) = dao.obtenerPorSilo(idSilo)
+    private fun <T> cuerpo(r: Response<T>): T {
+        if (!r.isSuccessful) {
+            val mensaje = runCatching { JSONObject(r.errorBody()?.string() ?: "{}").optString("message") }.getOrNull()
+            error(mensaje?.takeIf { it.isNotBlank() } ?: "No se pudo completar la operación (${r.code()}).")
+        }
+        return r.body() ?: error("El servidor no devolvió los datos.")
+    }
+    private fun SeguimientoDto.entidad() = SeguimientoSilo(
+        id, idSilo, tipo, estado, descripcion, respuesta, idUsuario, idResponsable, idMovimiento,
+        LocalDateTime.parse(fecha), LocalDateTime.parse(fechaActualizacion), fechaProgramada?.let(LocalDateTime::parse), cantidadProgramada, cantidadRecibida
+    )
+    private suspend fun ejecutar(accion: suspend () -> Unit): Result<Unit> = try {
+        accion(); Result.success(Unit)
+    } catch (e: CancellationException) { throw e }
+    catch (e: IOException) { Result.failure(IllegalStateException("No se pudo contactar al servidor. Los cambios requieren conexión.", e)) }
+    catch (e: Exception) { Result.failure(e) }
+    suspend fun sincronizar(idSilo: Long) = ejecutar {
+        dao.insertar(cuerpo(api.obtenerSeguimientos(idSilo)).map { it.entidad() })
+    }
+    suspend fun crear(datos: NuevoSeguimientoRequest) = ejecutar {
+        dao.insertar(listOf(cuerpo(api.crearSeguimiento(datos)).entidad()))
+    }
+    suspend fun cerrar(id: Long, respuesta: String) = ejecutar {
+        dao.insertar(listOf(cuerpo(api.cerrarSeguimiento(id, CerrarSeguimientoRequest(respuesta))).entidad()))
+    }
+}

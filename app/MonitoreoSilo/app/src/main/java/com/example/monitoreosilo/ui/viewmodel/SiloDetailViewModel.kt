@@ -7,11 +7,14 @@ import com.example.monitoreosilo.model.Silo
 import com.example.monitoreosilo.model.TipoMovimiento
 import com.example.monitoreosilo.repository.MovimientoRepository
 import com.example.monitoreosilo.repository.SiloRepository
+import com.example.monitoreosilo.repository.GranjaRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import com.example.monitoreosilo.model.EstimacionConsumo
+import com.example.monitoreosilo.model.estimarConsumo
 import java.time.LocalDate
 import java.time.LocalDateTime
 
@@ -23,7 +26,8 @@ enum class FiltroTipoHistorial(val etiqueta: String, val tipo: TipoMovimiento?) 
 
 class SiloDetailViewModel(
     private val siloRepository: SiloRepository,
-    private val movimientoRepository: MovimientoRepository
+    private val movimientoRepository: MovimientoRepository,
+    private val granjaRepository: GranjaRepository
 ) : ViewModel() {
     private val _idSiloActual = MutableStateFlow<Long?>(null)
     private val _cargando = MutableStateFlow(false)
@@ -46,11 +50,17 @@ class SiloDetailViewModel(
         if (id != null) siloRepository.obtenerSiloPorId(id) else flowOf(null)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
+    val nombreGranja = combine(silo, granjaRepository.obtenerGranjas()) { datos, granjas ->
+        datos?.let { s -> granjas.firstOrNull { it.id == s.idGranja }?.nombre ?: "Granja #${s.idGranja}" } ?: ""
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
+
     @OptIn(ExperimentalCoroutinesApi::class)
-    val historial: StateFlow<List<Movimiento>> = _idSiloActual.flatMapLatest { id ->
+    val movimientosSinFiltrar: StateFlow<List<Movimiento>> = _idSiloActual.flatMapLatest { id ->
         if (id != null) movimientoRepository.obtenerMovimientosPorSilo(id)
         else flowOf(emptyList<Movimiento>())
-    }.combine(_filtroFechas) { movimientos, filtro ->
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val historial: StateFlow<List<Movimiento>> = movimientosSinFiltrar.combine(_filtroFechas) { movimientos, filtro ->
         movimientos.filter { movimiento ->
             val dia = movimiento.fecha.toLocalDate()
             (filtro.desde?.let { !dia.isBefore(it) } ?: true) &&
@@ -60,6 +70,15 @@ class SiloDetailViewModel(
         movimientos.filter { filtro.tipo == null || it.tipoMovimiento == filtro.tipo }
             .sortedWith(compareByDescending<Movimiento> { it.fecha }.thenByDescending { it.id })
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val estimacion: StateFlow<EstimacionConsumo> = _idSiloActual.flatMapLatest { id ->
+        if (id == null) flowOf(EstimacionConsumo()) else combine(
+            siloRepository.obtenerSiloPorId(id), movimientoRepository.obtenerMovimientosPorSilo(id), _ultimaSincronizacion
+        ) { datos, movimientos, _ ->
+            datos?.let { estimarConsumo(it, movimientos, LocalDate.now()) } ?: EstimacionConsumo()
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), EstimacionConsumo())
 
     fun cambiarTipo(tipo: FiltroTipoHistorial) { _filtroTipo.value = tipo }
     fun cambiarDesde(fecha: LocalDate) {

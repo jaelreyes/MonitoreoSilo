@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircleOutline
 import androidx.compose.material.icons.filled.Refresh
@@ -36,6 +37,7 @@ fun AlertasScreen(
     idGranja: Long,
     onSiloClick: (Long) -> Unit,
     puedeElegirGranja: Boolean = false,
+    puedeMarcarLeida: Boolean = false,
     onSeleccionarGranja: (Long) -> Unit = {}
 ) {
     val granjas by viewModel.granjas.collectAsStateWithLifecycle()
@@ -221,8 +223,7 @@ fun AlertasScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.CheckCircleOutline,
-                            contentDescription = null,
+                            imageVector = Icons.Default.CheckCircleOutline,                            contentDescription = null,
                             tint = colores.onSurfaceVariant,
                             modifier = Modifier.size(32.dp)
                         )
@@ -280,6 +281,7 @@ fun AlertasScreen(
                         codigoSilo = detalle.codigoSilo,
                         alerta = alerta,
                         guardando = alerta.id in marcando,
+                        puedeMarcarLeida = puedeMarcarLeida,
                         onVerSilo = {
                             onSiloClick(alerta.idSilo)
                         },
@@ -299,6 +301,7 @@ private fun AlertaCard(
     codigoSilo: String,
     alerta: Alerta,
     guardando: Boolean,
+    puedeMarcarLeida: Boolean,
     onVerSilo: () -> Unit,
     onMarcarLeida: () -> Unit
 ) {
@@ -391,7 +394,7 @@ private fun AlertaCard(
                 ) {
                     Text("Ver silo")
                 }
-                if (!alerta.leida) {
+                if (!alerta.leida && puedeMarcarLeida) {
                     TextButton(
                         onClick = onMarcarLeida,
                         enabled = !guardando,
@@ -414,14 +417,14 @@ private fun AlertaCard(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            imageVector = Icons.Default.CheckCircleOutline,
+                            imageVector = if (alerta.leida) Icons.Default.CheckCircleOutline else Icons.Default.Notifications,
                             contentDescription = null,
                             tint = colores.onSurfaceVariant,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = "Leída",
+                            text = if (alerta.leida) "Leída" else "Pendiente",
                             style = MaterialTheme.typography.labelLarge,
                             color = colores.onSurfaceVariant
                         )

@@ -14,5 +14,7 @@ data class Movimiento(
     val fecha: LocalDateTime,
     val idUsuario: Long,
     val nivelAnterior: Double? = null,
-    val nivelPosterior: Double? = null
+    val nivelPosterior: Double? = null,
+    val observaciones: String? = null,
+    val idReposicion: Long? = null
 )

@@ -126,8 +126,9 @@ object GeneradorReportePdf {
         }
 
         // Tabla A4: textos largos se envuelven dentro de su propia columna.
-        val anchos = listOf(65f, 85f, 85f, 50f, 90f, 140f)
-        val encabezados = listOf("Silo", "Disponible", "Capacidad", "Nivel", "Estado", "Actualización")
+        var tituloTabla = "Silos y prioridad de reposición"
+        var anchos = listOf(65f, 85f, 85f, 50f, 90f, 140f)
+        var encabezados = listOf("Silo", "Disponible", "Capacidad", "Nivel", "Estado", "Actualización")
         fun encabezadoTabla() {
             asegurar(34f)
             pintura.color = fondo
@@ -140,7 +141,7 @@ object GeneradorReportePdf {
             }
             y += 30f
         }
-        fun filaTabla(celdas: List<String>, colorEstado: Int) {
+        fun filaTabla(celdas: List<String>, colorEstado: Int, indiceColor: Int = 4) {
             val envueltas = celdas.mapIndexed { i, celda -> lineas(celda, anchos[i] - 12f, 9f) }
             val totalLineas = envueltas.maxOf { it.size }
             var primeraLinea = 0
@@ -148,7 +149,7 @@ object GeneradorReportePdf {
             while (primeraLinea < totalLineas) {
                 if (y + 30f > limite) {
                     nuevaPagina()
-                    texto("Silos y prioridad de reposición · continuación", 12f, true, azul)
+                    texto("$tituloTabla · continuación", 12f, true, azul)
                     y += 8f
                     encabezadoTabla()
                 }
@@ -157,7 +158,7 @@ object GeneradorReportePdf {
                 val alto = cantidad * altoLinea + 12f
                 var x = margen
                 envueltas.forEachIndexed { i, celda ->
-                    estilo(9f, i == 4, if (i == 4) colorEstado else tinta)
+                    estilo(9f, i == indiceColor, if (i == indiceColor) colorEstado else tinta)
                     for (j in 0 until cantidad) {
                         celda.getOrNull(primeraLinea + j)?.let { linea ->
                             canvas().drawText(linea, x + 6f, y + 15f + j * altoLinea, pintura)
@@ -176,9 +177,14 @@ object GeneradorReportePdf {
             val derechas = lineas(valor, 240f, 10f, true)
             val alto = maxOf(izquierdas.size, derechas.size) * 15f + 14f
             asegurar(alto)
-            estilo(10f)
+            val colorMovimiento = when (etiqueta) {
+                "Cargas" -> Color.rgb(23, 107, 71)
+                "Descargas" -> Color.rgb(136, 80, 0)
+                else -> Color.rgb(105, 64, 160)
+            }
+            estilo(10f, color = colorMovimiento)
             izquierdas.forEachIndexed { i, linea -> canvas().drawText(linea, margen + 8f, y + 17f + i * 15f, pintura) }
-            estilo(10f, true)
+            estilo(10f, true, colorMovimiento)
             derechas.forEachIndexed { i, linea ->
                 canvas().drawText(linea, margen + ancho - 8f - pintura.measureText(linea), y + 17f + i * 15f, pintura)
             }
@@ -244,7 +250,21 @@ object GeneradorReportePdf {
                 else -> "Todos los silos incluidos están en nivel normal según los datos guardados."
             }, 10f, true, azul)
 
-            titulo("3. Movimientos de los últimos 7 días", 205f)
+            titulo("3. Alimento, consumo y disponibilidad estimada", 135f)
+            texto("Período: ${resumen.fechaCorte.toLocalDate().minusDays(7)} a ${resumen.fechaCorte.toLocalDate().minusDays(1)}. Se requiere consumo registrado en cada uno de los 7 días completos.", 9f, color = gris)
+            texto("Promedio = consumo del período / 7. Días estimados = alimento actual / promedio diario. Excluye descargas; una estimación no garantiza el stock futuro.", 9f, color = gris)
+            y += 8f
+            tituloTabla = "Consumo y disponibilidad estimada"
+            anchos = listOf(80f, 175f, 125f, 135f)
+            encabezados = listOf("Silo", "Tipo de alimento", "Consumo diario", "Días estimados")
+            encabezadoTabla()
+            silos.forEach { silo ->
+                val estimacion = resumen.estimaciones[silo.id]
+                filaTabla(listOf(silo.codigo, silo.tipoAlimento ?: "No informado",
+                    estimacion?.promedioDiario?.let { "${numero.format(it)} kg/día" } ?: "Sin datos suficientes",
+                    estimacion?.diasRestantes?.let { numero.format(it) } ?: "Sin datos suficientes"), tinta, -1)
+            }
+            titulo("4. Movimientos de los últimos 7 días", 205f)
             texto("Totales de la misma selección: $seleccion.", 9f, color = gris)
             texto("Desde ${resumen.fechaCorte.minusDays(7).format(fecha)} hasta ${resumen.fechaCorte.format(fecha)}", 9f, color = gris)
             y += 8f
