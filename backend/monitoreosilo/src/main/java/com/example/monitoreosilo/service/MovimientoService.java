@@ -96,22 +96,11 @@ public class MovimientoService {
         double nivelAnterior = nivelDato;
         double nivelPosterior;
 
-        if (datos.getTipoMovimiento() == TipoMovimiento.CARGA) {
-            if (cantidad > capacidad - nivelAnterior) {
-                throw error(
-                        "La carga supera la capacidad disponible"
-                );
-            }
-
-            nivelPosterior = nivelAnterior + cantidad;
-        } else {
-            if (cantidad > nivelAnterior) {
-                throw error(
-                        "No hay suficiente alimento para este movimiento"
-                );
-            }
-
-            nivelPosterior = nivelAnterior - cantidad;
+        try {
+            nivelPosterior = CalculoNivelMovimiento.calcular(
+                    capacidad, nivelAnterior, datos.getTipoMovimiento(), cantidad);
+        } catch (IllegalArgumentException e) {
+            throw error(e.getMessage());
         }
 
         SeguimientoSilo reposicion = null;
@@ -131,7 +120,7 @@ public class MovimientoService {
         EstadoSilo estadoAnterior = silo.getEstadoSilo();
 
         double porcentaje = (nivelPosterior / capacidad) * 100;
-        EstadoSilo nuevoEstado = PoliticaNivel.calcular(porcentaje);
+        EstadoSilo nuevoEstado = PoliticaNivel.calcular(nivelPosterior, capacidad);
 
         silo.setNivelActual(nivelPosterior);
         silo.setEstadoSilo(nuevoEstado);

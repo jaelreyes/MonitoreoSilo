@@ -81,4 +81,24 @@ class MovimientoServiceTest {
         service.registrar(datos(TipoMovimiento.CONSUMO, 200));
         assertEquals(EstadoSilo.ADVERTENCIA, silo.getEstadoSilo()); verify(alertas).save(any());
     }
+    @Test void cargaDecimalPuedeLlenarExactamenteElSilo() {
+        silo.setCapacidadTotal(0.3); silo.setNivelActual(0.1);
+        var guardado = service.registrar(datos(TipoMovimiento.CARGA, 0.2));
+        assertEquals(0.3, silo.getNivelActual());
+        assertEquals(0.1, guardado.getNivelAnterior());
+        assertEquals(0.3, guardado.getNivelPosterior());
+    }
+    @Test void consumoDecimalNoDejaUnRestoArtificial() {
+        silo.setNivelActual(0.3);
+        service.registrar(datos(TipoMovimiento.CONSUMO, 0.1));
+        assertEquals(0.2, silo.getNivelActual());
+        service.registrar(datos(TipoMovimiento.DESCARGA, 0.2));
+        assertEquals(0.0, silo.getNivelActual());
+    }
+    @Test void veintePorCientoConDecimalesEsAdvertencia() {
+        silo.setCapacidadTotal(1.5); silo.setNivelActual(0.4);
+        service.registrar(datos(TipoMovimiento.CONSUMO, 0.1));
+        assertEquals(0.3, silo.getNivelActual());
+        assertEquals(EstadoSilo.ADVERTENCIA, silo.getEstadoSilo());
+    }
 }

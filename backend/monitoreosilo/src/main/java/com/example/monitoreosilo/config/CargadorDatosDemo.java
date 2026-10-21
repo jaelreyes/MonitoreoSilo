@@ -47,7 +47,7 @@ public class CargadorDatosDemo implements CommandLineRunner {
                 silo.setCapacidadTotal(20000); silo.setNivelActual(20000 * niveles[n-1]);
                 silo.setTipoAlimento(n % 2 == 0 ? "Alimento de engorda" : "Alimento de crecimiento");
                 silo.setFechaActualizacion(LocalDateTime.now());
-                silo.setEstadoSilo(PoliticaNivel.calcular(silo.getPorcentajeDisponible())); silos.save(silo);
+                silo.setEstadoSilo(PoliticaNivel.calcular(silo.getNivelActual(), silo.getCapacidadTotal())); silos.save(silo);
                 // Siete días completos. Niveles consecutivos terminan en el nivel actual del silo.
                 double nivel = silo.getNivelActual() + 7 * 100;
                 for (int d = 7; d >= 1; d--) {
@@ -71,7 +71,7 @@ public class CargadorDatosDemo implements CommandLineRunner {
         for (Silo s : silos.findAll()) {
             if (s.getTipoAlimento() == null || s.getTipoAlimento().isBlank() || s.getTipoAlimento().equals("No informado"))
                 s.setTipoAlimento("Alimento balanceado");
-            s.setEstadoSilo(PoliticaNivel.calcular(s.getPorcentajeDisponible())); silos.save(s);
+            s.setEstadoSilo(PoliticaNivel.calcular(s.getNivelActual(), s.getCapacidadTotal())); silos.save(s);
         }
     }
     private Usuario usuario(String rut, String nombre, RolUsuario rol, Long idGranja) {
