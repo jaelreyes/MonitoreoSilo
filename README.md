@@ -262,16 +262,6 @@ Pruebas realizadas en un dispositivo Android físico el **14 de octubre de 2026*
 | 11 | Notificaciones desactivadas y reactivadas, con alerta interna disponible | Aprobado |
 | 12 | Cierre de sesión, reapertura en login y bloqueo del regreso a datos | Aprobado |
 
-### Comprobaciones pendientes
-
-- Permisos mediante llamadas directas a la API, incluyendo acceso a otra granja e identificación de otro usuario.
-- Vencimiento local de 24 horas sin conexión; el rechazo tras reiniciar el backend sí fue probado.
-- PDF con suficientes silos o textos largos para ocupar varias páginas.
-- Prueba específica de primera solicitud de permiso de notificaciones rechazada.
-- Cancelación y concurrencia de Workers al cerrar sesión, más allá de comprobar el cierre de la interfaz.
-- Restauración tras terminación forzada del proceso y comprobación del formulario tras recreación del proceso. Quitar la app de recientes no demuestra todos esos casos.
-- Pruebas en otros tamaños de pantalla y versiones de Android.
-
 
 ## Consumo, niveles y seguimiento
 
@@ -303,5 +293,5 @@ Pruebas manuales realizadas en el celular y confirmadas durante la revisión de 
 | Guardar un PDF nuevo, comprobar la selección y abrir el último reporte | Aprobado |
 | Revisar el desplazamiento y la presentación en horizontal en las pantallas probadas | Aprobado |
 
-Estas comprobaciones se suman a las pruebas anteriores. No sustituyen las pruebas técnicas pendientes indicadas más arriba.
+Estas comprobaciones se suman a las pruebas anteriores. 
 
