@@ -1,3 +1,4 @@
+
 package com.example.monitoreosilo.data
 
 import androidx.room.Dao
@@ -11,7 +12,8 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface SiloDao {
 
-    // RF4: listado de silos con su estado, para que el supervisor detecte problemas rápido
+    // RF4: listado de silos con su estado,
+    // para que el supervisor detecte problemas rápido
     @Query("SELECT * FROM silos WHERE idGranja = :idGranja ORDER BY codigo ASC")
     fun obtenerSilosPorGranja(idGranja: Long): Flow<List<Silo>>
 
@@ -23,9 +25,19 @@ interface SiloDao {
     @Query("SELECT * FROM silos WHERE estadoSilo = 'CRITICO'")
     fun obtenerSilosCriticos(): Flow<List<Silo>>
 
+    // Guardar o actualizar silos obtenidos desde el backend
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertarSilos(silos: List<Silo>)
 
+    // Actualizar un silo existente
     @Update
     suspend fun actualizarSilo(silo: Silo)
+
+    // NUEVO: eliminar un silo de Room por su ID
+    @Query("DELETE FROM silos WHERE id = :siloId")
+    suspend fun eliminarSiloPorId(siloId: Long)
+
+    // NUEVO: consultar si un silo existe en Room
+    @Query("SELECT EXISTS(SELECT 1 FROM silos WHERE id = :siloId)")
+    suspend fun existeSilo(siloId: Long): Boolean
 }

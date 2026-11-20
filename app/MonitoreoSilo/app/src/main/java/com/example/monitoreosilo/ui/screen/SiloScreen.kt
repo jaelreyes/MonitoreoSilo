@@ -1,3 +1,4 @@
+
 package com.example.monitoreosilo.ui.screen
 
 import androidx.compose.animation.core.animateFloatAsState
@@ -5,30 +6,33 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ArrowDropDown
-import com.example.monitoreosilo.model.Granja
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.monitoreosilo.model.EstadoSilo
+import com.example.monitoreosilo.model.Granja
 import com.example.monitoreosilo.model.Silo
 import com.example.monitoreosilo.ui.viewmodel.SiloListViewModel
 import java.text.NumberFormat
@@ -46,106 +50,327 @@ fun SilosScreen(
     errorGranjas: String? = null,
     cargandoGranjas: Boolean = false,
     onActualizarGranjas: () -> Unit = {},
-    onCerrarErrorGranjas: () -> Unit = {}
+    onCerrarErrorGranjas: () -> Unit = {},
+
+    // Administración: solo JEFATURA
+    puedeAdministrarSilos: Boolean = false,
+    onCrearSilo: () -> Unit = {},
+    onEditarSilo: (Long) -> Unit = {},
+    onEliminarSilo: (Long) -> Unit = {}
 ) {
     val guardados by viewModel.silos.collectAsStateWithLifecycle()
     val cargando by viewModel.cargando.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
     val ultima by viewModel.ultimaSincronizacion.collectAsStateWithLifecycle()
-    var busqueda by rememberSaveable(idGranja) { mutableStateOf("") }
-    var estado by rememberSaveable(idGranja) { mutableStateOf("TODOS") }
-    var menuGranjas by remember(idGranja) { mutableStateOf(false) }
-    val configuracion = LocalConfiguration.current
-    val horizontal = configuracion.screenWidthDp > configuracion.screenHeightDp
-    val escala = LocalDensity.current.fontScale
-    val estadoLista = key(horizontal) { rememberLazyGridState() }
-    val colores = MaterialTheme.colorScheme
-    val nombreGranja = granjas.firstOrNull { it.id == idGranja }?.nombre ?: "Granja #$idGranja"
-    val deGranja = guardados.filter { it.idGranja == idGranja }
-    val visibles = deGranja.filter {
-        it.codigo.contains(busqueda.trim(), ignoreCase = true) &&
-                (estado == "TODOS" || it.estadoSilo.name == estado)
-    }
-    val filtroActivo = busqueda.isNotBlank() || estado != "TODOS"
-    LaunchedEffect(viewModel, idGranja) { viewModel.cargarSilos(idGranja) }
 
+    var busqueda by rememberSaveable(idGranja) {
+        mutableStateOf("")
+    }
+
+    var estado by rememberSaveable(idGranja) {
+        mutableStateOf("TODOS")
+    }
+
+    var menuGranjas by remember(idGranja) {
+        mutableStateOf(false)
+    }
+
+    // Silo seleccionado para confirmar eliminación
+    var siloParaEliminar by remember {
+        mutableStateOf<Silo?>(null)
+    }
+
+    val configuracion = LocalConfiguration.current
+    val horizontal =
+        configuracion.screenWidthDp > configuracion.screenHeightDp
+
+    val escala = LocalDensity.current.fontScale
+
+    val estadoLista = key(horizontal) {
+        rememberLazyGridState()
+    }
+
+    val colores = MaterialTheme.colorScheme
+
+    val nombreGranja = granjas
+        .firstOrNull { it.id == idGranja }
+        ?.nombre ?: "Granja #$idGranja"
+
+    val deGranja = guardados.filter {
+        it.idGranja == idGranja
+    }
+
+    val visibles = deGranja.filter {
+        it.codigo.contains(
+            busqueda.trim(),
+            ignoreCase = true
+        ) &&
+                (
+                        estado == "TODOS" ||
+                                it.estadoSilo.name == estado
+                        )
+    }
+
+    val filtroActivo =
+        busqueda.isNotBlank() || estado != "TODOS"
+
+    LaunchedEffect(viewModel, idGranja) {
+        viewModel.cargarSilos(idGranja)
+    }
+
+    // Encabezado
     val titulo: @Composable () -> Unit = {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Silos", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+        Row(
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(
+                    text = "Silos",
+                    style = MaterialTheme.typography.headlineSmall
+                )
+
+                if (puedeAdministrarSilos) {
+                    Text(
+                        text = "Administra los silos de la granja",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colores.onSurfaceVariant
+                    )
+                }
+            }
+
             IconButton(
-                onClick = { viewModel.cargarSilos(idGranja); onActualizarGranjas() },
+                onClick = {
+                    viewModel.cargarSilos(idGranja)
+                    onActualizarGranjas()
+                },
                 enabled = !cargando && !cargandoGranjas
-            ) { Icon(Icons.Default.Refresh, "Actualizar datos", tint = colores.primary) }
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Refresh,
+                    contentDescription = "Actualizar datos",
+                    tint = colores.primary
+                )
+            }
         }
     }
+
+    // Selector de granja
     val selector: @Composable () -> Unit = {
         if (puedeElegirGranja) {
-            Box(Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 OutlinedButton(
-                    onClick = { menuGranjas = true }, enabled = granjas.isNotEmpty(),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    onClick = {
+                        menuGranjas = true
+                    },
+                    enabled = granjas.isNotEmpty(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
                     shape = MaterialTheme.shapes.small
                 ) {
-                    Text(nombreGranja, modifier = Modifier.weight(1f))
-                    Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+                    Text(
+                        text = nombreGranja,
+                        modifier = Modifier.weight(1f)
+                    )
+
+                    Icon(
+                        imageVector = Icons.Default.ArrowDropDown,
+                        contentDescription = null
+                    )
                 }
-                DropdownMenu(expanded = menuGranjas, onDismissRequest = { menuGranjas = false }) {
-                    granjas.sortedBy { it.nombre }.forEach { granja ->
-                        DropdownMenuItem(text = { Text(granja.nombre) }, onClick = {
-                            menuGranjas = false
-                            if (granja.id != idGranja) onSeleccionarGranja(granja.id)
-                        })
+
+                DropdownMenu(
+                    expanded = menuGranjas,
+                    onDismissRequest = {
+                        menuGranjas = false
                     }
+                ) {
+                    granjas
+                        .sortedBy { it.nombre }
+                        .forEach { granja ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(granja.nombre)
+                                },
+                                onClick = {
+                                    menuGranjas = false
+
+                                    if (granja.id != idGranja) {
+                                        onSeleccionarGranja(
+                                            granja.id
+                                        )
+                                    }
+                                }
+                            )
+                        }
                 }
             }
         } else {
-            Text(nombreGranja, style = MaterialTheme.typography.titleMedium, color = colores.onSurfaceVariant)
+            Text(
+                text = nombreGranja,
+                style = MaterialTheme.typography.titleMedium,
+                color = colores.onSurfaceVariant
+            )
         }
     }
+
+    // Búsqueda
     val buscar: @Composable () -> Unit = {
         OutlinedTextField(
-            value = busqueda, onValueChange = { busqueda = it },
-            placeholder = { Text("Buscar silo") },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            value = busqueda,
+            onValueChange = {
+                busqueda = it
+            },
+            placeholder = {
+                Text("Buscar silo")
+            },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Default.Search,
+                    contentDescription = null
+                )
+            },
             trailingIcon = {
-                if (busqueda.isNotEmpty()) IconButton(onClick = { busqueda = "" }) {
-                    Icon(Icons.Default.Close, contentDescription = "Borrar búsqueda")
+                if (busqueda.isNotEmpty()) {
+                    IconButton(
+                        onClick = {
+                            busqueda = ""
+                        }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Borrar búsqueda"
+                        )
+                    }
                 }
             },
-            singleLine = true, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.small
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.small
         )
     }
+
+    // Filtros
     val filtros: @Composable () -> Unit = {
         Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            listOf("TODOS" to "Todos", "CRITICO" to "Crítico", "ADVERTENCIA" to "Advertencia", "NORMAL" to "Normal")
-                .forEach { (clave, etiqueta) ->
-                    FilterChip(selected = estado == clave, onClick = { estado = clave }, label = { Text(etiqueta) })
-                }
+            listOf(
+                "TODOS" to "Todos",
+                "CRITICO" to "Crítico",
+                "ADVERTENCIA" to "Advertencia",
+                "NORMAL" to "Normal"
+            ).forEach { (clave, etiqueta) ->
+                FilterChip(
+                    selected = estado == clave,
+                    onClick = {
+                        estado = clave
+                    },
+                    label = {
+                        Text(etiqueta)
+                    }
+                )
+            }
         }
     }
-    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        val dosColumnas = maxWidth >= 600.dp && escala <= 1.3f
+
+    // Botón de creación exclusivo de JEFATURA
+    val botonCrear: @Composable () -> Unit = {
+        if (puedeAdministrarSilos) {
+            Button(
+                onClick = onCrearSilo,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp),
+                shape = MaterialTheme.shapes.medium
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Add,
+                    contentDescription = null
+                )
+
+                Spacer(
+                    modifier = Modifier.width(8.dp)
+                )
+
+                Text("Crear nuevo silo")
+            }
+        }
+    }
+
+    BoxWithConstraints(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        val dosColumnas =
+            maxWidth >= 600.dp && escala <= 1.3f
+
         LazyVerticalGrid(
-            columns = GridCells.Fixed(if (dosColumnas) 2 else 1), state = estadoLista,
-            modifier = Modifier.widthIn(max = 1000.dp).fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = if (horizontal) 10.dp else 20.dp),
+            columns = GridCells.Fixed(
+                if (dosColumnas) 2 else 1
+            ),
+            state = estadoLista,
+            modifier = Modifier
+                .widthIn(max = 1000.dp)
+                .fillMaxSize(),
+            contentPadding = PaddingValues(
+                horizontal = 20.dp,
+                vertical = if (horizontal) 10.dp else 20.dp
+            ),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+
+            // Cabecera de la lista
+            item(
+                span = {
+                    GridItemSpan(maxLineSpan)
+                }
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     if (dosColumnas) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                            Box(Modifier.weight(1f)) { titulo() }
-                            Box(Modifier.weight(1f)) { selector() }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(20.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                titulo()
+                            }
+
+                            Box(
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                selector()
+                            }
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                            Box(Modifier.weight(1f)) { buscar() }
-                            Box(Modifier.weight(1f)) { filtros() }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                buscar()
+                            }
+
+                            Box(
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                filtros()
+                            }
                         }
                     } else {
                         titulo()
@@ -153,43 +378,210 @@ fun SilosScreen(
                         buscar()
                         filtros()
                     }
-                    val fecha = ultima?.format(DateTimeFormatter.ofPattern("dd/MM HH:mm"))
+
+                    botonCrear()
+
+                    val fecha = ultima?.format(
+                        DateTimeFormatter.ofPattern(
+                            "dd/MM HH:mm"
+                        )
+                    )
+
                     val sincronizacion = when {
-                        cargando -> "Actualizando…"
-                        error != null -> "Actualización incompleta · datos guardados"
-                        fecha != null -> "Sincronizado: $fecha"
-                        else -> "Datos guardados en el teléfono"
+                        cargando ->
+                            "Actualizando…"
+
+                        error != null ->
+                            "Actualización incompleta · datos guardados"
+
+                        fecha != null ->
+                            "Sincronizado: $fecha"
+
+                        else ->
+                            "Datos guardados en el teléfono"
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(sincronizacion, style = MaterialTheme.typography.bodySmall,
-                            color = colores.onSurfaceVariant, modifier = Modifier.weight(1f))
-                        Text(if (filtroActivo) "${visibles.size} de ${deGranja.size} silos" else "${visibles.size} silos",
-                            style = MaterialTheme.typography.labelMedium, color = colores.onSurfaceVariant)
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(
+                            text = sincronizacion,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colores.onSurfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        )
+
+                        Text(
+                            text = if (filtroActivo) {
+                                "${visibles.size} de ${deGranja.size} silos"
+                            } else {
+                                "${visibles.size} silos"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colores.onSurfaceVariant
+                        )
                     }
                 }
             }
-            if (errorGranjas != null) item(span = { GridItemSpan(maxLineSpan) }) {
-                AvisoSincronizacion(mensaje = errorGranjas, cargando = cargandoGranjas, onReintentar = onActualizarGranjas, onCerrar = onCerrarErrorGranjas)
-            }
-            if (error != null) item(span = { GridItemSpan(maxLineSpan) }) {
-                AvisoSincronizacion(mensaje = error, cargando = cargando, onReintentar = { viewModel.cargarSilos(idGranja) }, onCerrar = { viewModel.limpiarError() })
-            }
-            if (cargando) item(span = { GridItemSpan(maxLineSpan) }) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-            }
-            if (visibles.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-                Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(when {
-                        cargando -> "Cargando silos…"
-                        filtroActivo && deGranja.isNotEmpty() -> "No hay coincidencias"
-                        else -> "No hay silos guardados para esta granja."
-                    }, style = MaterialTheme.typography.titleMedium)
-                    if (filtroActivo) TextButton(onClick = { busqueda = ""; estado = "TODOS" }) { Text("Limpiar filtros") }
+
+            // Error al cargar granjas
+            if (errorGranjas != null) {
+                item(
+                    span = {
+                        GridItemSpan(maxLineSpan)
+                    }
+                ) {
+                    AvisoSincronizacion(
+                        mensaje = errorGranjas,
+                        cargando = cargandoGranjas,
+                        onReintentar = onActualizarGranjas,
+                        onCerrar = onCerrarErrorGranjas
+                    )
                 }
             }
-            items(visibles, key = { it.id }) { silo ->
-                SiloCard(silo, onClick = { onSiloClick(silo.id) }, compacto = horizontal)
+
+            // Error al cargar silos
+            if (error != null) {
+                item(
+                    span = {
+                        GridItemSpan(maxLineSpan)
+                    }
+                ) {
+                    AvisoSincronizacion(
+                        mensaje = error,
+                        cargando = cargando,
+                        onReintentar = {
+                            viewModel.cargarSilos(idGranja)
+                        },
+                        onCerrar = {
+                            viewModel.limpiarError()
+                        }
+                    )
+                }
             }
+
+            // Indicador de carga
+            if (cargando) {
+                item(
+                    span = {
+                        GridItemSpan(maxLineSpan)
+                    }
+                ) {
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
+            // Estado vacío
+            if (visibles.isEmpty()) {
+                item(
+                    span = {
+                        GridItemSpan(maxLineSpan)
+                    }
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = when {
+                                cargando ->
+                                    "Cargando silos…"
+
+                                filtroActivo && deGranja.isNotEmpty() ->
+                                    "No hay coincidencias"
+
+                                else ->
+                                    "No hay silos guardados para esta granja."
+                            },
+                            style = MaterialTheme.typography.titleMedium
+                        )
+
+                        if (filtroActivo) {
+                            TextButton(
+                                onClick = {
+                                    busqueda = ""
+                                    estado = "TODOS"
+                                }
+                            ) {
+                                Text("Limpiar filtros")
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Tarjetas de silos
+            items(
+                items = visibles,
+                key = {
+                    it.id
+                }
+            ) { silo ->
+                SiloCard(
+                    silo = silo,
+                    onClick = {
+                        onSiloClick(silo.id)
+                    },
+                    compacto = horizontal,
+                    puedeAdministrar = puedeAdministrarSilos,
+                    onEditar = {
+                        onEditarSilo(silo.id)
+                    },
+                    onEliminar = {
+                        siloParaEliminar = silo
+                    }
+                )
+            }
+        }
+    }
+
+    // Confirmación de eliminación
+    if (puedeAdministrarSilos) {
+        siloParaEliminar?.let { silo ->
+            AlertDialog(
+                onDismissRequest = {
+                    siloParaEliminar = null
+                },
+                title = {
+                    Text("Eliminar silo")
+                },
+                text = {
+                    Text(
+                        "¿Estás seguro de que deseas eliminar " +
+                                "el silo ${silo.codigo}?\n\n" +
+                                "Esta acción no se puede deshacer. " +
+                                "Si el silo tiene registros relacionados, " +
+                                "el servidor podría impedir su eliminación."
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            siloParaEliminar = null
+                            onEliminarSilo(silo.id)
+                        }
+                    ) {
+                        Text(
+                            text = "Eliminar",
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = {
+                            siloParaEliminar = null
+                        }
+                    ) {
+                        Text("Cancelar")
+                    }
+                }
+            )
         }
     }
 }
@@ -198,7 +590,10 @@ fun SilosScreen(
 private fun SiloCard(
     silo: Silo,
     onClick: () -> Unit,
-    compacto: Boolean = false
+    compacto: Boolean = false,
+    puedeAdministrar: Boolean = false,
+    onEditar: () -> Unit = {},
+    onEliminar: () -> Unit = {}
 ) {
     val colores = MaterialTheme.colorScheme
 
@@ -242,7 +637,9 @@ private fun SiloCard(
 
     val progresoAnimado by animateFloatAsState(
         targetValue = proporcion,
-        animationSpec = tween(durationMillis = 500),
+        animationSpec = tween(
+            durationMillis = 500
+        ),
         label = "Nivel del silo ${silo.id}"
     )
 
@@ -255,7 +652,9 @@ private fun SiloCard(
     }
 
     val formatoFecha = remember {
-        DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")
+        DateTimeFormatter.ofPattern(
+            "dd/MM/yyyy HH:mm"
+        )
     }
 
     Card(
@@ -271,9 +670,15 @@ private fun SiloCard(
         )
     ) {
         Column(
-            modifier = Modifier.padding(if (compacto) 14.dp else 18.dp),
-            verticalArrangement = Arrangement.spacedBy(if (compacto) 8.dp else 12.dp)
+            modifier = Modifier.padding(
+                if (compacto) 14.dp else 18.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(
+                if (compacto) 8.dp else 12.dp
+            )
         ) {
+
+            // Código y acceso al detalle
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -293,6 +698,7 @@ private fun SiloCard(
                 )
             }
 
+            // Estado y porcentaje
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -301,7 +707,10 @@ private fun SiloCard(
                 Surface(
                     color = fondoEstado,
                     shape = MaterialTheme.shapes.small,
-                    modifier = Modifier.weight(1f, fill = false)
+                    modifier = Modifier.weight(
+                        1f,
+                        fill = false
+                    )
                 ) {
                     Text(
                         text = textoEstado,
@@ -314,7 +723,9 @@ private fun SiloCard(
                     )
                 }
 
-                Spacer(Modifier.weight(1f))
+                Spacer(
+                    modifier = Modifier.weight(1f)
+                )
 
                 Text(
                     text = "$porcentaje%",
@@ -323,27 +734,98 @@ private fun SiloCard(
                 )
             }
 
+            // Barra de nivel
             LinearProgressIndicator(
-                progress = { progresoAnimado },
+                progress = {
+                    progresoAnimado
+                },
                 color = colorEstado,
                 trackColor = colores.surfaceVariant,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(6.dp)
-                    .clip(MaterialTheme.shapes.small)
+                    .clip(
+                        MaterialTheme.shapes.small
+                    )
             )
 
+            // Cantidad disponible
             Text(
                 text = "${formatoNumero.format(silo.nivelActual)} kg disponibles",
                 style = MaterialTheme.typography.bodyMedium,
                 color = colores.onSurfaceVariant
             )
 
+            // Última actualización
             Text(
-                text = "Última actualización: " + silo.fechaActualizacion.format(formatoFecha),
+                text = "Última actualización: " +
+                        silo.fechaActualizacion.format(
+                            formatoFecha
+                        ),
                 style = MaterialTheme.typography.bodySmall,
                 color = colores.onSurfaceVariant
             )
+
+            // Acciones exclusivas de JEFATURA
+            if (puedeAdministrar) {
+                HorizontalDivider(
+                    color = colores.outlineVariant
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onEditar,
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(
+                            horizontal = 8.dp,
+                            vertical = 10.dp
+                        )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+
+                        Spacer(
+                            modifier = Modifier.width(6.dp)
+                        )
+
+                        Text("Editar")
+                    }
+
+                    OutlinedButton(
+                        onClick = onEliminar,
+                        modifier = Modifier.weight(1f),
+                        border = BorderStroke(
+                            width = 1.dp,
+                            color = colores.error
+                        ),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = colores.error
+                        ),
+                        contentPadding = PaddingValues(
+                            horizontal = 8.dp,
+                            vertical = 10.dp
+                        )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Delete,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+
+                        Spacer(
+                            modifier = Modifier.width(6.dp)
+                        )
+
+                        Text("Eliminar")
+                    }
+                }
+            }
         }
     }
 }

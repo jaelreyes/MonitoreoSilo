@@ -17,6 +17,8 @@ import androidx.compose.ui.res.vectorResource
 import com.example.monitoreosilo.R
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
@@ -61,6 +63,31 @@ fun AppNavigation(
 
     val sesionViewModel: SesionViewModel = viewModel(factory = factory)
 
+
+    val siloAdminViewModel: SiloAdminViewModel =
+        viewModel(factory = factory)
+
+    val mensajeAdmin by
+    siloAdminViewModel.mensaje.collectAsStateWithLifecycle()
+
+    val errorAdmin by
+    siloAdminViewModel.error.collectAsStateWithLifecycle()
+
+
+    LaunchedEffect(mensajeAdmin, errorAdmin) {
+        val texto = mensajeAdmin ?: errorAdmin
+
+        if (texto != null) {
+            mensajes.showSnackbar(
+                message = texto,
+                withDismissAction = true
+            )
+
+            siloAdminViewModel.limpiarMensajes()
+        }
+    }
+
+
     val usuarioActual by
     sesionViewModel.usuarioActual.collectAsStateWithLifecycle()
 
@@ -95,6 +122,11 @@ fun AppNavigation(
 
     val puedeRegistrarMovimiento =
         usuarioActual?.rol == RolUsuario.OPERARIO
+
+
+    val puedeAdministrarSilos =
+        usuarioActual?.rol == RolUsuario.JEFATURA
+
 
     val idGranjaActiva =
         if (puedeElegirGranja) {
@@ -481,29 +513,125 @@ fun AppNavigation(
                                 }
                                 val siloViewModel: SiloListViewModel =
                                     viewModel(factory = factory)
+                                var mostrarFormularioCrearSilo by rememberSaveable {
+                                    mutableStateOf(false)
+                                }
+                                var idSiloEnEdicion by rememberSaveable {
+                                    mutableStateOf<Long?>(null)
+                                }
+                                val silosActuales by siloViewModel.silos.collectAsStateWithLifecycle()
+                                val siloEnEdicion = silosActuales.firstOrNull {
+                                    it.id == idSiloEnEdicion && it.idGranja == idGranjaActiva
+                                }
+                                val guardandoSilo by siloAdminViewModel.cargando.collectAsStateWithLifecycle()
+
+                                if (mostrarFormularioCrearSilo && puedeAdministrarSilos && idGranjaActiva > 0L) {
+                                    FormularioCrearSilo(
+                                        idGranja = idGranjaActiva,
+                                        guardando = guardandoSilo,
+                                        onCancelar = { mostrarFormularioCrearSilo = false },
+                                        onGuardar = { codigo, alimento, capacidad, nivel ->
+                                            siloAdminViewModel.crearSilo(
+                                                idGranja = idGranjaActiva,
+                                                codigo = codigo,
+                                                tipoAlimento = alimento,
+                                                capacidadTotal = capacidad,
+                                                nivelActual = nivel
+                                            )
+                                            mostrarFormularioCrearSilo = false
+                                        }
+                                    )
+                                }
+
+                                if (siloEnEdicion != null && puedeAdministrarSilos) {
+                                    FormularioEditarSilo(
+                                        idSilo = siloEnEdicion.id,
+                                        codigoInicial = siloEnEdicion.codigo,
+                                        alimentoInicial = siloEnEdicion.tipoAlimento.orEmpty(),
+                                        capacidadInicial = siloEnEdicion.capacidadTotal,
+                                        nivelActual = siloEnEdicion.nivelActual,
+                                        guardando = guardandoSilo,
+                                        onCancelar = { idSiloEnEdicion = null },
+                                        onGuardar = { codigo, alimento, capacidad ->
+                                            siloAdminViewModel.actualizarSilo(
+                                                id = siloEnEdicion.id,
+                                                idGranja = siloEnEdicion.idGranja,
+                                                codigo = codigo,
+                                                tipoAlimento = alimento,
+                                                capacidadTotal = capacidad
+                                            )
+                                            idSiloEnEdicion = null
+                                        }
+                                    )
+                                }
 
                                 if (usuarioActual != null) {
                                     SilosScreen(
                                         viewModel = siloViewModel,
                                         idGranja = idGranjaActiva,
+
+                                        // Permisos exclusivos de JEFATURA
+                                        puedeAdministrarSilos = puedeAdministrarSilos,
+
+                                        // Datos de las granjas
                                         granjas = granjas,
                                         errorGranjas = errorGranjas,
                                         cargandoGranjas = cargandoGranjas,
-                                        onActualizarGranjas = { granjaViewModel.cargarGranjas() },
-                                        onCerrarErrorGranjas = { granjaViewModel.limpiarError() },
-                                        puedeElegirGranja = puedeElegirGranja,
-                                        onSeleccionarGranja = { idGranja ->
-                                            if (puedeElegirGranja) granjaElegida = idGranja
+
+                                        // Actualizar granjas
+                                        onActualizarGranjas = {
+                                            granjaViewModel.cargarGranjas()
                                         },
+
+                                        // Cerrar errores de granjas
+                                        onCerrarErrorGranjas = {
+                                            granjaViewModel.limpiarError()
+                                        },
+
+                                        // Selección de granja
+                                        puedeElegirGranja = puedeElegirGranja,
+
+                                        onSeleccionarGranja = { idGranja ->
+                                            if (puedeElegirGranja) {
+                                                granjaElegida = idGranja
+                                                mostrarFormularioCrearSilo = false
+                                                idSiloEnEdicion = null
+                                            }
+                                        },
+
+                                        // Abrir detalle del silo
                                         onSiloClick = { idSilo ->
                                             navController.navigate(
                                                 AppRoutes.siloDetalle(idSilo)
                                             ) {
                                                 launchSingleTop = true
                                             }
+                                        },
+
+
+                                        onCrearSilo = {
+                                            if (usuarioActual?.rol == RolUsuario.JEFATURA) {
+                                                mostrarFormularioCrearSilo = true
+                                            }
+                                        },
+
+
+                                        onEditarSilo = { idSilo ->
+                                            if (puedeAdministrarSilos && !guardandoSilo) {
+                                                mostrarFormularioCrearSilo = false
+                                                idSiloEnEdicion = idSilo
+                                            }
+                                        },
+
+                                        // ELIMINAR SILO - SOLO JEFATURA
+                                        onEliminarSilo = { idSilo ->
+                                            if (usuarioActual?.rol == RolUsuario.JEFATURA) {
+                                                siloAdminViewModel.eliminarSilo(idSilo)
+                                            }
                                         }
                                     )
                                 }
+
                             }
 
                             composable(
@@ -775,4 +903,199 @@ private fun DrawerConSesion(
     } else {
         content()
     }
+}
+
+@Composable
+private fun FormularioCrearSilo(
+    idGranja: Long,
+    guardando: Boolean,
+    onCancelar: () -> Unit,
+    onGuardar: (String, String, Double, Double) -> Unit
+) {
+    var codigo by rememberSaveable(idGranja) { mutableStateOf("") }
+    var alimento by rememberSaveable(idGranja) { mutableStateOf("") }
+    var capacidadTexto by rememberSaveable(idGranja) { mutableStateOf("") }
+    var nivelTexto by rememberSaveable(idGranja) { mutableStateOf("") }
+    var mostrarErrores by rememberSaveable(idGranja) { mutableStateOf(false) }
+
+    val capacidad = capacidadTexto.trim().replace(',', '.').toDoubleOrNull()
+    val nivel = nivelTexto.trim().replace(',', '.').toDoubleOrNull()
+    val codigoValido = codigo.trim().isNotEmpty()
+    val alimentoValido = alimento.trim().isNotEmpty()
+    val capacidadValida = capacidad != null && capacidad.isFinite() && capacidad > 0.0
+    val nivelValido = nivel != null && nivel.isFinite() && nivel >= 0.0 &&
+            capacidadValida && nivel <= capacidad!!
+    val formularioValido = codigoValido && alimentoValido && capacidadValida && nivelValido
+
+    AlertDialog(
+        onDismissRequest = { if (!guardando) onCancelar() },
+        title = { Text("Crear nuevo silo") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text("Granja seleccionada: #$idGranja", style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(
+                    value = codigo,
+                    onValueChange = { codigo = it },
+                    label = { Text("Código del silo") },
+                    placeholder = { Text("Ej.: SILO-005") },
+                    singleLine = true,
+                    isError = mostrarErrores && !codigoValido,
+                    supportingText = if (mostrarErrores && !codigoValido) {
+                        { Text("Ingresa un código.") }
+                    } else null,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = alimento,
+                    onValueChange = { alimento = it },
+                    label = { Text("Tipo de alimento") },
+                    placeholder = { Text("Ej.: Maíz") },
+                    singleLine = true,
+                    isError = mostrarErrores && !alimentoValido,
+                    supportingText = if (mostrarErrores && !alimentoValido) {
+                        { Text("Ingresa el tipo de alimento.") }
+                    } else null,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = capacidadTexto,
+                    onValueChange = { capacidadTexto = it },
+                    label = { Text("Capacidad total (kg)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    isError = mostrarErrores && !capacidadValida,
+                    supportingText = if (mostrarErrores && !capacidadValida) {
+                        { Text("Debe ser un número mayor que cero.") }
+                    } else null,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = nivelTexto,
+                    onValueChange = { nivelTexto = it },
+                    label = { Text("Nivel actual (kg)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    isError = mostrarErrores && !nivelValido,
+                    supportingText = if (mostrarErrores && !nivelValido) {
+                        { Text("Debe estar entre 0 y la capacidad total.") }
+                    } else null,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !guardando,
+                onClick = {
+                    mostrarErrores = true
+                    if (formularioValido) {
+                        onGuardar(codigo.trim(), alimento.trim(), capacidad!!, nivel!!)
+                    }
+                }
+            ) { Text("Guardar") }
+        },
+        dismissButton = {
+            TextButton(enabled = !guardando, onClick = onCancelar) {
+                Text("Cancelar")
+            }
+        }
+    )
+}
+
+
+@Composable
+private fun FormularioEditarSilo(
+    idSilo: Long,
+    codigoInicial: String,
+    alimentoInicial: String,
+    capacidadInicial: Double,
+    nivelActual: Double,
+    guardando: Boolean,
+    onCancelar: () -> Unit,
+    onGuardar: (String, String, Double) -> Unit
+) {
+    var codigo by rememberSaveable(idSilo) { mutableStateOf(codigoInicial) }
+    var alimento by rememberSaveable(idSilo) { mutableStateOf(alimentoInicial) }
+    var capacidadTexto by rememberSaveable(idSilo) {
+        mutableStateOf(capacidadInicial.toString())
+    }
+    var mostrarErrores by rememberSaveable(idSilo) { mutableStateOf(false) }
+
+    val capacidad = capacidadTexto.trim().replace(',', '.').toDoubleOrNull()
+    val codigoValido = codigo.isNotBlank()
+    val alimentoValido = alimento.isNotBlank()
+    val capacidadValida = capacidad != null && capacidad.isFinite() &&
+            capacidad > 0.0 && capacidad >= nivelActual
+    val formularioValido = codigoValido && alimentoValido && capacidadValida
+
+    AlertDialog(
+        onDismissRequest = { if (!guardando) onCancelar() },
+        title = { Text("Editar silo") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text("Silo #$idSilo", style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(
+                    value = codigo,
+                    onValueChange = { codigo = it },
+                    label = { Text("Código del silo") },
+                    singleLine = true,
+                    isError = mostrarErrores && !codigoValido,
+                    supportingText = if (mostrarErrores && !codigoValido) {
+                        { Text("Ingresa un código.") }
+                    } else null,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = alimento,
+                    onValueChange = { alimento = it },
+                    label = { Text("Tipo de alimento") },
+                    singleLine = true,
+                    isError = mostrarErrores && !alimentoValido,
+                    supportingText = if (mostrarErrores && !alimentoValido) {
+                        { Text("Ingresa el tipo de alimento.") }
+                    } else null,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = capacidadTexto,
+                    onValueChange = { capacidadTexto = it },
+                    label = { Text("Capacidad total (kg)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    isError = mostrarErrores && !capacidadValida,
+                    supportingText = if (mostrarErrores && !capacidadValida) {
+                        { Text("La capacidad debe ser mayor que cero y no menor al nivel actual.") }
+                    } else null,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text(
+                    "Nivel actual: $nivelActual kg (se modifica mediante movimientos)",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !guardando,
+                onClick = {
+                    mostrarErrores = true
+                    if (formularioValido) {
+                        onGuardar(codigo.trim(), alimento.trim(), capacidad!!)
+                    }
+                }
+            ) { Text("Guardar cambios") }
+        },
+        dismissButton = {
+            TextButton(enabled = !guardando, onClick = onCancelar) {
+                Text("Cancelar")
+            }
+        }
+    )
 }

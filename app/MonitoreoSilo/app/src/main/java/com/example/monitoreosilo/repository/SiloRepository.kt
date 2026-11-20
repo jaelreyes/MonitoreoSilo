@@ -102,4 +102,105 @@ class SiloRepository(
             )
         }
     }
+
+
+    // Crear un silo (JEFATURA)
+    suspend fun crearSilo(
+        datos: com.example.monitoreosilo.network.NuevoSiloRequest
+    ): Result<Unit> {
+        return try {
+            val response = apiService.crearSilo(datos)
+
+            if (response.isSuccessful) {
+                sincronizarSilosPorGranja(datos.idGranja)
+            } else {
+                Result.failure(
+                    IllegalStateException(
+                        "No se pudo crear el silo (${response.code()})."
+                    )
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    // Editar un silo (JEFATURA)
+    suspend fun actualizarSilo(
+        id: Long,
+        idGranja: Long,
+        datos: com.example.monitoreosilo.network.ActualizarSiloRequest
+    ): Result<Unit> {
+        return try {
+            val response = apiService.actualizarSilo(id, datos)
+
+            if (response.isSuccessful) {
+                sincronizarSilosPorGranja(idGranja)
+            } else {
+                Result.failure(
+                    IllegalStateException(
+                        "No se pudo actualizar el silo (${response.code()})."
+                    )
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+
+
+    // Eliminar silo del backend y de Room (JEFATURA)
+    suspend fun eliminarSilo(
+        id: Long
+    ): Result<Unit> {
+        return try {
+            val response = apiService.eliminarSilo(id)
+
+            if (response.isSuccessful) {
+
+                // El servidor confirmó la eliminación.
+                // Ahora quitamos el silo de la base local.
+                siloDao.eliminarSiloPorId(id)
+
+                Result.success(Unit)
+
+            } else {
+                val mensaje = when (response.code()) {
+                    401 -> "Tu sesión no es válida. Inicia sesión nuevamente."
+                    403 -> "No tienes permisos para eliminar silos."
+                    404 -> "El silo ya no existe en el servidor."
+                    409 -> "No se puede eliminar el silo porque tiene registros relacionados."
+                    else -> "No se pudo eliminar el silo (${response.code()})."
+                }
+
+                Result.failure(
+                    IllegalStateException(mensaje)
+                )
+            }
+
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: IOException) {
+            Result.failure(
+                IllegalStateException(
+                    "No se pudo conectar con el servidor.",
+                    e
+                )
+            )
+        } catch (e: Exception) {
+            Result.failure(
+                IllegalStateException(
+                    "Ocurrió un problema al eliminar el silo: ${e.message}",
+                    e
+                )
+            )
+        }
+    }
+
+
 }
