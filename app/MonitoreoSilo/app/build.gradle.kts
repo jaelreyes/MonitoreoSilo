@@ -6,6 +6,7 @@ import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.TaskAction
 import org.gradle.process.ExecOperations
 import org.gradle.work.DisableCachingByDefault
+import org.gradle.api.tasks.testing.Test
 
 plugins {
     alias(libs.plugins.android.application)
@@ -59,6 +60,13 @@ dependencies {
     implementation(libs.okhttp.logging.interceptor)
     coreLibraryDesugaring(libs.desugar.jdk.libs)
     testImplementation(libs.junit)
+    // Pruebas unitarias
+    testImplementation(libs.kotest.runner.junit5)
+    testImplementation(libs.kotest.assertions.core)
+    testImplementation(libs.junit.jupiter)
+    testImplementation(libs.mockk)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testRuntimeOnly(libs.junit.vintage.engine)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)
@@ -122,4 +130,9 @@ val prepararConexionBackend = tasks.register<PrepararConexionBackend>("prepararC
 
 tasks.matching { it.name == "preDebugBuild" }.configureEach {
     dependsOn(prepararConexionBackend)
+}
+
+// Configuracion de pruebas unitarias con JUnit 5
+tasks.withType<Test>().configureEach {
+    useJUnitPlatform()
 }
