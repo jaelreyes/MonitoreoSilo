@@ -42,112 +42,280 @@ fun HomeScreen(
     val iconoSilo = ImageVector.vectorResource(R.drawable.ic_silo)
     val iconoGranja = ImageVector.vectorResource(R.drawable.ic_granja)
     val context = LocalContext.current
-    val programador = remember(context) { ProgramadorAlertas(context.applicationContext) }
+    val programador = remember(context) {
+        ProgramadorAlertas(context.applicationContext)
+    }
+
     val rol = when (usuario.rol) {
         RolUsuario.OPERARIO -> "Operario"
         RolUsuario.SUPERVISOR -> "Supervisor"
         RolUsuario.JEFATURA -> "Jefatura"
     }
+
     val indicacion = when (usuario.rol) {
         RolUsuario.OPERARIO -> "Consulta tus silos y registra las entradas o salidas de alimento."
         RolUsuario.SUPERVISOR -> "Revisa los avisos y consulta las granjas para coordinar la reposición."
         RolUsuario.JEFATURA -> "Consulta disponibilidad, consumos y reportes para apoyar decisiones."
     }
+
     val escala = LocalDensity.current.fontScale
     val configuracion = LocalConfiguration.current
-    val horizontal = configuracion.screenWidthDp > configuracion.screenHeightDp
-    val desplazamiento = key(horizontal) { rememberScrollState() }
-    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        val amplia = horizontal && maxWidth >= 600.dp && escala <= 1.3f
+    val horizontal =
+        configuracion.screenWidthDp > configuracion.screenHeightDp
+
+    val desplazamiento = key(horizontal) {
+        rememberScrollState()
+    }
+
+    BoxWithConstraints(
+        Modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        val amplia =
+            horizontal && maxWidth >= 600.dp && escala <= 1.3f
+
         val perfil: @Composable () -> Unit = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 Image(
                     painter = painterResource(R.drawable.silos_inicio),
                     contentDescription = "Silos de almacenamiento de alimento",
                     contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxWidth().height(if (amplia) 100.dp else 130.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(if (amplia) 100.dp else 130.dp)
                         .clip(MaterialTheme.shapes.medium)
                 )
-                Text("Hola, ${usuario.nombre.trim().substringBefore(' ')}",
-                    style = MaterialTheme.typography.headlineSmall)
-                Text(rol, style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary)
-                Text(indicacion, style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+                Text(
+                    "Hola, ${usuario.nombre.trim().substringBefore(' ')}",
+                    style = MaterialTheme.typography.headlineSmall
+                )
+
+                Text(
+                    rol,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+
+                Text(
+                    indicacion,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                // NUEVO: integración de la API externa Open-Meteo
+                ClimaCard()
             }
         }
+
         val accesos: @Composable () -> Unit = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Accesos rápidos", style = MaterialTheme.typography.titleMedium)
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    "Accesos rápidos",
+                    style = MaterialTheme.typography.titleMedium
+                )
+
                 if (usuario.rol == RolUsuario.OPERARIO) {
-                    AccesoInicio("Nuevo movimiento",
-                        if (usuario.rol == RolUsuario.OPERARIO) "Selecciona un silo de tu granja." else "Elige una granja y un silo.",
-                        Icons.Default.AddCircleOutline, onClick = onNuevoMovimiento)
+                    AccesoInicio(
+                        "Nuevo movimiento",
+                        if (usuario.rol == RolUsuario.OPERARIO)
+                            "Selecciona un silo de tu granja."
+                        else
+                            "Elige una granja y un silo.",
+                        Icons.Default.AddCircleOutline,
+                        onClick = onNuevoMovimiento
+                    )
                 }
+
                 when (usuario.rol) {
+
                     RolUsuario.OPERARIO -> {
-                        AccesoInicio("Mis silos", "Niveles, movimientos e incidencias.", iconoSilo, true, onVerSilos)
-                        AccesoInicio("Alertas", "", Icons.Default.Notifications, onClick = onVerAlertas)
+                        AccesoInicio(
+                            "Mis silos",
+                            "Niveles, movimientos e incidencias.",
+                            iconoSilo,
+                            true,
+                            onVerSilos
+                        )
+
+                        AccesoInicio(
+                            "Alertas",
+                            "",
+                            Icons.Default.Notifications,
+                            onClick = onVerAlertas
+                        )
                     }
+
                     RolUsuario.SUPERVISOR -> {
-                        AccesoInicio("Revisar alertas", "Avisos por granja y silo.", Icons.Default.Notifications, true, onVerAlertas)
-                        AccesoInicio("Granjas", "", iconoGranja, onClick = onVerGranjas)
-                        AccesoInicio("Silos", "Elige un silo para gestionar incidencias y reposiciones.", iconoSilo, onClick = onVerSilos)
+                        AccesoInicio(
+                            "Revisar alertas",
+                            "Avisos por granja y silo.",
+                            Icons.Default.Notifications,
+                            true,
+                            onVerAlertas
+                        )
+
+                        AccesoInicio(
+                            "Granjas",
+                            "",
+                            iconoGranja,
+                            onClick = onVerGranjas
+                        )
+
+                        AccesoInicio(
+                            "Silos",
+                            "Elige un silo para gestionar incidencias y reposiciones.",
+                            iconoSilo,
+                            onClick = onVerSilos
+                        )
                     }
+
                     RolUsuario.JEFATURA -> {
-                        AccesoInicio("Resumen y reportes", "Alimento disponible y reportes PDF.", Icons.Default.BarChart, true, onVerResumen)
-                        AccesoInicio("Consultar silos", "Niveles, incidencias y reposiciones.", iconoSilo, onClick = onVerSilos)
-                        AccesoInicio("Alertas", "", Icons.Default.Notifications, onClick = onVerAlertas)
-                        AccesoInicio("Granjas", "", iconoGranja, onClick = onVerGranjas)
+                        AccesoInicio(
+                            "Resumen y reportes",
+                            "Alimento disponible y reportes PDF.",
+                            Icons.Default.BarChart,
+                            true,
+                            onVerResumen
+                        )
+
+                        AccesoInicio(
+                            "Consultar silos",
+                            "Niveles, incidencias y reposiciones.",
+                            iconoSilo,
+                            onClick = onVerSilos
+                        )
+
+                        AccesoInicio(
+                            "Alertas",
+                            "",
+                            Icons.Default.Notifications,
+                            onClick = onVerAlertas
+                        )
+
+                        AccesoInicio(
+                            "Granjas",
+                            "",
+                            iconoGranja,
+                            onClick = onVerGranjas
+                        )
                     }
                 }
             }
         }
+
         Column(
-            modifier = Modifier.widthIn(max = 1000.dp).fillMaxSize()
-                .verticalScroll(desplazamiento).padding(if (horizontal) 16.dp else 24.dp),
+            modifier = Modifier
+                .widthIn(max = 1000.dp)
+                .fillMaxSize()
+                .verticalScroll(desplazamiento)
+                .padding(if (horizontal) 16.dp else 24.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             if (amplia) {
-                Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.Top) {
-                    Column(Modifier.weight(0.85f)) { perfil() }
-                    Column(Modifier.weight(1.15f)) { accesos() }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(24.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Column(Modifier.weight(0.85f)) {
+                        perfil()
+                    }
+
+                    Column(Modifier.weight(1.15f)) {
+                        accesos()
+                    }
                 }
             } else {
                 perfil()
                 accesos()
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            PermisoNotificaciones(onHabilitadas = { programador.revisarAhora() })
+
+            HorizontalDivider(
+                color = MaterialTheme.colorScheme.outlineVariant
+            )
+
+            PermisoNotificaciones(
+                onHabilitadas = {
+                    programador.revisarAhora()
+                }
+            )
         }
     }
 }
 
 @Composable
 private fun AccesoInicio(
-    titulo: String, descripcion: String, icono: ImageVector,
-    principal: Boolean = false, onClick: () -> Unit
+    titulo: String,
+    descripcion: String,
+    icono: ImageVector,
+    principal: Boolean = false,
+    onClick: () -> Unit
 ) {
     val colores = MaterialTheme.colorScheme
+
     Surface(
-        onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
-        color = if (principal) colores.primaryContainer else colores.surface,
-        contentColor = if (principal) colores.onPrimaryContainer else colores.onSurface,
-        border = BorderStroke(1.dp, colores.outlineVariant)
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        color = if (principal)
+            colores.primaryContainer
+        else
+            colores.surface,
+        contentColor = if (principal)
+            colores.onPrimaryContainer
+        else
+            colores.onSurface,
+        border = BorderStroke(
+            1.dp,
+            colores.outlineVariant
+        )
     ) {
         Row(
-            modifier = Modifier.heightIn(min = if (descripcion.isBlank()) 56.dp else 76.dp).padding(16.dp),
+            modifier = Modifier
+                .heightIn(
+                    min = if (descripcion.isBlank()) 56.dp else 76.dp
+                )
+                .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Icon(icono, contentDescription = null, tint = colores.primary, modifier = Modifier.size(26.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(titulo, style = MaterialTheme.typography.titleMedium)
-                if (descripcion.isNotBlank()) Text(descripcion, style = MaterialTheme.typography.bodyMedium,
-                    color = if (principal) colores.onPrimaryContainer else colores.onSurfaceVariant)
+            Icon(
+                icono,
+                contentDescription = null,
+                tint = colores.primary,
+                modifier = Modifier.size(26.dp)
+            )
+
+            Column(
+                Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    titulo,
+                    style = MaterialTheme.typography.titleMedium
+                )
+
+                if (descripcion.isNotBlank()) {
+                    Text(
+                        descripcion,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (principal)
+                            colores.onPrimaryContainer
+                        else
+                            colores.onSurfaceVariant
+                    )
+                }
             }
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null,
-                modifier = Modifier.size(22.dp))
+
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                modifier = Modifier.size(22.dp)
+            )
         }
     }
 }
