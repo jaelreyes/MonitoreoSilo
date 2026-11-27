@@ -9,9 +9,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-class ClimaViewModel : ViewModel() {
-
-    private val repository = ClimaRepository()
+class ClimaViewModel(
+    private val repository: ClimaRepository =
+        ClimaRepository()
+) : ViewModel() {
 
     private val _clima = MutableStateFlow<ClimaDto?>(null)
     val clima = _clima.asStateFlow()
@@ -22,7 +23,10 @@ class ClimaViewModel : ViewModel() {
     private val _error = MutableStateFlow<String?>(null)
     val error = _error.asStateFlow()
 
-    fun obtenerClima(latitud: Double, longitud: Double) {
+    fun obtenerClima(
+        latitud: Double,
+        longitud: Double
+    ) {
 
         if (_cargando.value) return
 
@@ -49,7 +53,6 @@ class ClimaViewModel : ViewModel() {
             } finally {
 
                 _cargando.value = false
-
             }
         }
     }
