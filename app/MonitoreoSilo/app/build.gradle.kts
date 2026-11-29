@@ -30,6 +30,10 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes {
+        debug {
+            enableUnitTestCoverage = true
+        }
+
         release {
             optimization { enable = false }
         }
