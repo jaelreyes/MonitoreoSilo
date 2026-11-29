@@ -13,6 +13,8 @@ import com.example.monitoreosilo.model.cantidadPendiente
 import com.example.monitoreosilo.model.SeguimientoSilo
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
@@ -106,24 +108,35 @@ class MovimientoViewModel(
         silo?.let { datos -> granjas.firstOrNull { it.id == datos.idGranja }?.nombre ?: "Granja #${datos.idGranja}" } ?: ""
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
 
+    private var refrescoReposiciones: Job? = null
+    private var versionContexto = 0L
+
     fun cargarContexto(idSilo: Long) {
-        val cambia = _idSilo.value != idSilo
-        _idSilo.value = idSilo.takeIf { it > 0L }
-        if (cambia && idSilo > 0) actualizarReposiciones()
+        val seleccionado = idSilo.takeIf { it > 0L }
+        if (_idSilo.value == seleccionado) return
+        versionContexto++
+        _idSilo.value = seleccionado
+        refrescoReposiciones?.cancel()
+        _error.value = null
+        if (seleccionado != null && !_guardando.value) actualizarReposiciones()
+        else _actualizandoReposiciones.value = false
     }
 
     private val _actualizandoReposiciones = MutableStateFlow(false)
     val actualizandoReposiciones = _actualizandoReposiciones.asStateFlow()
     fun actualizarReposiciones() {
         val id = _idSilo.value ?: return
-        if (_guardando.value || _actualizandoReposiciones.value) return
+        if (_guardando.value || refrescoReposiciones?.isActive == true) return
+        val version = versionContexto
         _actualizandoReposiciones.value = true
-        viewModelScope.launch {
+        refrescoReposiciones = viewModelScope.launch {
             try {
                 val r = seguimientoRepository.sincronizar(id)
-                if (_idSilo.value == id) _error.value = if (r.isFailure)
+                if (versionContexto == version) _error.value = if (r.isFailure)
                     "No se pudieron actualizar las reposiciones. Comprueba la conexión y vuelve a intentar." else null
-            } finally { _actualizandoReposiciones.value = false }
+            } finally {
+                if (versionContexto == version) _actualizandoReposiciones.value = false
+            }
         }
     }
 
@@ -169,6 +182,7 @@ class MovimientoViewModel(
         }
         val extras = _formulario.value
         if (extras.idReposicion != null && !validarRecepcion(cantidad)) return
+        val version = versionContexto
         _guardando.value = true
         viewModelScope.launch {
             try {
@@ -180,7 +194,9 @@ class MovimientoViewModel(
                 )
                 val respuesta = movimientoRepository.registrarMovimiento(request)
                 if (respuesta.isFailure) {
-                    _error.value = respuesta.exceptionOrNull()?.message ?: "No se pudo guardar el movimiento."
+                    if (versionContexto == version) {
+                        _error.value = respuesta.exceptionOrNull()?.message ?: "No se pudo guardar el movimiento."
+                    }
                     return@launch
                 }
                 // El servidor confirmó el guardado. No se pide repetirlo si falla el refresco.
@@ -194,13 +210,17 @@ class MovimientoViewModel(
                 } catch (e: Exception) {
                     // El movimiento permanece guardado en el servidor.
                 }
-                _resultado.value = true
+                if (versionContexto == version) _resultado.value = true
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _error.value = "No se pudo completar la solicitud. Revisa el historial antes de intentar nuevamente."
+                if (versionContexto == version) {
+                    _error.value = "No se pudo completar la solicitud. Revisa el historial antes de intentar nuevamente."
+                }
             } finally {
                 _guardando.value = false
+                // El guardado refresca el silo original. Atiende también la selección que quedó pendiente.
+                if (isActive && versionContexto != version) actualizarReposiciones()
             }
         }
     }
