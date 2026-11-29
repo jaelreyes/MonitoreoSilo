@@ -42,6 +42,9 @@ El cargador inicial agrega los datos que faltan sin borrar los registros existen
 - Tarjetas de consumo y duración estimada; cuando faltan registros se muestra “Estimación pendiente”.
 - Distribuciones adaptables, controles desplazables y ajustes para texto grande.
 
+- Administración de silos por Jefatura: creación, consulta, edición y eliminación de silos sin historial, con validaciones en el backend.
+- Consulta del clima actual de Melipilla mediante Open-Meteo: temperatura, humedad, viento y condición meteorológica, con actualización manual.
+
 ## Roles y permisos
 
 |     Rol    |             Consulta                                 |    Registro de movimientos   |           Reportes              |
@@ -50,13 +53,13 @@ El cargador inicial agrega los datos que faltan sin borrar los registros existen
 |  Supervisor|    Distintas granjas, silos, alertas e historial     |        No permitido          |        Sin acceso a Resumen     |
 |   Jefatura |    Distintas granjas, silos, alertas e historial     |     No permitido             | Resumen y PDF por granja o silo |
 
-Operario registra movimientos únicamente en su granja. Supervisor coordina reposiciones, reporta/resuelve incidencias y revisa alertas; no registra movimientos. Jefatura consulta y exporta reportes, sin modificar movimientos, seguimientos ni lectura de alertas.
+Operario registra movimientos únicamente en su granja. Supervisor coordina reposiciones, reporta/resuelve incidencias y revisa alertas; no registra movimientos. Jefatura consulta y exporta reportes y administra silos, sin modificar movimientos, seguimientos ni lectura de alertas.
 
 La selección realizada en Silos y Alertas se comparte con la granja activa de navegación y las revisiones de notificaciones. La selección dentro de Resumen es independiente.
 
 El backend comprueba los permisos; ocultar botones en Android no sustituye esa autorización. El usuario de un movimiento debe corresponder a la credencial autenticada.
 
-No se implementó una interfaz de administración para crear granjas, silos o usuarios. Los datos se preparan en el entorno académico. Los endpoints de modificación directa retirados por la configuración de seguridad no forman parte del flujo de la app.
+Jefatura dispone de una interfaz de administración de silos. No se implementó administración de granjas ni usuarios. La creación y edición validan capacidad y nivel; la eliminación está restringida a silos sin historial.
 
 ## Tecnologías y arquitectura
 
@@ -71,6 +74,10 @@ No se implementó una interfaz de administración para crear granjas, silos o us
 | Backend | Java 21, Spring Boot, Spring Security, Spring Data JPA e Hibernate |
 | Base del servidor | MariaDB, con conector MySQL |
 | Versionado | Git y GitHub |
+| API externa | Open-Meteo, Retrofit y Gson |
+| Pruebas unitarias | Kotest, JUnit 5, MockK y kotlinx-coroutines-test |
+| Pruebas instrumentadas | AndroidX JUnit 4 y Compose UI Test |
+| Cobertura | JaCoCo |
 
 El formulario usa `MovimientoFormularioUiState` para agrupar los campos y `MovimientoErrores` para agrupar los errores. El formulario y la confirmación observan la misma instancia de `MovimientoViewModel`, asociada a la entrada de navegación del formulario.
 
@@ -78,6 +85,7 @@ El formulario usa `MovimientoFormularioUiState` para agrupar los campos y `Movim
 
 ```text
 README.md
+backend/monitoreosilo/docs/PRUEBAS_MONITOREOSILO.md       Documentación de pruebas      
 app/MonitoreoSilo/       Proyecto Android
 backend/monitoreosilo/   Proyecto Spring Boot
 backend/sql/            Scripts de apoyo para la base de datos
@@ -155,13 +163,13 @@ El inicializador de demostración completa por nombre y código los datos que fa
 3. Seleccionar el emulador o conectar el celular con un cable de datos. En el celular, activar Depuración USB y aceptar la autorización.
 4. Pulsar **Run**.
 
-La app utiliza la misma dirección en ambos casos:
+La dirección del backend se configura en `RetrofitClient.kt`. Para un backend local, `10.0.2.2` permite acceder al equipo anfitrión desde el emulador Android; si la configuración utiliza `127.0.0.1`, se requiere redirección mediante ADB:
 
-```kotlin
-private const val BASE_URL = "http://127.0.0.1:8080/api/"
+```bash
+adb reverse tcp:8080 tcp:8080
 ```
 
-La tarea `:app:prepararConexionBackend` prepara la redirección del puerto 8080 con ADB para los dispositivos conectados y autorizados. Está asociada a la compilación debug, por lo que no es necesario cambiar la URL al pasar del celular al emulador. El backend debe permanecer activo y el celular conectado por USB durante estas pruebas.
+La tarea `:app:prepararConexionBackend` está asociada a la compilación debug. Para un APK instalado directamente, comprobar la dirección configurada y preparar la redirección manualmente si corresponde. En un dispositivo físico, `10.0.2.2` no representa al equipo anfitrión. Mantener el backend activo durante las pruebas.
 
 La configuración `network_security_config.xml` permite la conexión HTTP local utilizada en el proyecto. Una respuesta 401 al abrir un endpoint protegido en el navegador confirma que la API responde, pero no significa que exista una sesión iniciada en ese navegador.
 
@@ -295,3 +303,82 @@ Pruebas manuales realizadas en el celular y confirmadas durante la revisión de 
 
 Estas comprobaciones se suman a las pruebas anteriores. 
 
+
+
+## API REST del microservicio
+
+El backend Spring Boot utiliza el puerto 8080 y el prefijo `/api`. Salvo el login, las operaciones requieren una credencial Bearer válida y los permisos correspondientes.
+
+| Módulo | Método | Endpoint | Descripción | Acceso / permiso |
+|---|---|---|---|---|
+| Autenticación | POST | `/api/auth/login` | Iniciar sesión y obtener token | Público |
+| Autenticación | POST | `/api/auth/logout` | Revocar sesión | Autenticado |
+| Granjas | GET | `/api/granjas` | Listar granjas visibles | Autenticado, filtrado por granja/rol |
+| Granjas | GET | `/api/granjas/{id}` | Consultar granja | Acceso a la granja |
+| Silos | GET | `/api/silos` | Listar silos visibles | Autenticado, filtrado por granja/rol |
+| Silos | GET | `/api/silos/{id}` | Consultar silo | Acceso a la granja del silo |
+| Silos | GET | `/api/silos/granja/{idGranja}` | Silos de una granja | Acceso a la granja |
+| Silos | POST | `/api/silos` | Crear silo | Solo JEFATURA |
+| Silos | PUT | `/api/silos/{id}` | Editar silo | Solo JEFATURA |
+| Silos | DELETE | `/api/silos/{id}` | Eliminar silo sin historial | Solo JEFATURA |
+| Usuarios | GET | `/api/usuarios` | Consultar usuario autenticado en lista | Autenticado |
+| Usuarios | GET | `/api/usuarios/{id}` | Consultar usuario por ID | Solo el propio usuario |
+| Movimientos | GET | `/api/movimientos` | Listar movimientos visibles | Autenticado, filtrado por silo/granja |
+| Movimientos | GET | `/api/movimientos/silo/{idSilo}` | Movimientos de un silo | Acceso al silo |
+| Movimientos | POST | `/api/movimientos` | Registrar movimiento | Solo OPERARIO |
+| Alertas | GET | `/api/alertas` | Listar alertas visibles | Autenticado, filtrado por silo/granja |
+| Alertas | GET | `/api/alertas/no-leidas` | Listar alertas no leídas | Autenticado, filtrado por silo/granja |
+| Alertas | PUT | `/api/alertas/{id}/marcar-leida` | Marcar alerta como leída | OPERARIO o SUPERVISOR con acceso al silo |
+| Seguimientos | GET | `/api/seguimientos/silo/{idSilo}` | Listar seguimientos del silo | Acceso al silo |
+| Seguimientos | POST | `/api/seguimientos` | Crear seguimiento | Permiso verificado por `SeguimientoService` |
+| Seguimientos | PUT | `/api/seguimientos/{id}/cerrar` | Cerrar seguimiento | Permiso verificado por `SeguimientoService` |
+
+**Total: 21 endpoints** (18 originales + 3 nuevos del CRUD de silos).
+
+La documentación detallada se encuentra en [ENDPOINTS_MONITOREOSILO.md](backend/monitoreosilo/docs/ENDPOINTS_MONITOREOSILO.md). El CRUD de silos se integra desde Android mediante Retrofit, Repository y ViewModel. El backend valida las reglas de negocio y conserva el historial.
+
+## API externa: Open-Meteo
+
+La pantalla Inicio incorpora el clima actual de Melipilla como referencia meteorológica de demostración. No representa mediciones de sensores del silo ni la ubicación GPS del usuario.
+
+- URL base: `https://api.open-meteo.com/`.
+- Método: `GET /v1/forecast`.
+- Parámetros: `latitude`, `longitude` y `current`.
+- Variables: `temperature_2m`, `relative_humidity_2m`, `wind_speed_10m` y `weather_code`.
+- Flujo: `ClimaApiService` → `ClimaRepository` → `ClimaViewModel` → pantalla Inicio.
+- Cliente independiente: `ClimaRetrofitClient`, sin enviar las credenciales del microservicio propio.
+- La interfaz presenta carga, resultado, error y actualización manual.
+
+Fuente: [Open-Meteo](https://open-meteo.com/). Requiere acceso a Internet.
+
+## Pruebas automatizadas — 29 de noviembre de 2026
+
+| Indicador | Resultado |
+| --- | ---: |
+| Pruebas unitarias aprobadas | 424 / 424 |
+| Pruebas instrumentadas aprobadas | 9 / 9 |
+| Cobertura de líneas de Repository | 96,85 % |
+| Cobertura de líneas de ViewModel | 97,83 % |
+| Cobertura conjunta de líneas | **97,60 %** |
+
+Se utilizaron Kotest, JUnit, MockK, kotlinx-coroutines-test, Compose UI Test y JaCoCo. Ambas capas lógicas superan el mínimo académico del 80 %. La cobertura indicada no corresponde a toda la aplicación. Las pruebas instrumentadas se completaron en Android 15 (API 35).
+
+El detalle de los casos, metodología, cobertura, corrección de defectos, comandos de ejecución, informes locales y limitaciones se encuentra en [Documentación de pruebas de MonitoreoSilo](backend/monitoreosilo/docs/PRUEBAS_MONITOREOSILO.md).
+
+## APK firmado — versión release
+
+El 29 de noviembre de 2026 se generó el APK firmado mediante Android Studio, seleccionando la variante `release` y un almacén de claves `.jks` con alias `monitoreosilo`.
+
+- Archivo generado: `app/MonitoreoSilo/app/release/app-release.apk`.
+- Nombre del archivo de entrega: `MonitoreoSilo.apk`.
+- Firma verificada con `apksigner`: esquema v2 válido, un firmante RSA de 2048 bits.
+- Instalación manual del APK en un emulador independiente Android 15 (API 35), sin utilizar Run.
+- Funcionamiento, conexión al backend y notificaciones de silo crítico confirmados durante la revisión manual.
+
+Para reproducir la generación, usar **Build > Generate Signed Bundle / APK**, seleccionar APK, configurar el almacén de claves y elegir release. Para verificar el archivo, ejecutar `apksigner verify --verbose --print-certs MonitoreoSilo.apk` desde las herramientas de compilación del SDK o con su ruta completa.
+
+El APK requiere el backend disponible para iniciar sesión y efectuar operaciones remotas. Las notificaciones requieren autorización de Android. El almacén de claves y sus contraseñas deben mantenerse protegidos y entregarse únicamente por el canal académico autorizado; no publicar contraseñas ni claves privadas en GitHub.
+
+## Control de versiones
+
+El control de versiones se realiza con Git y GitHub. 
