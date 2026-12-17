@@ -10,22 +10,30 @@ import java.util.*;
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
+    // También consume el coste de BCrypt cuando el RUT no existe.
+    private final String hashAuxiliar = Encriptador.encriptar(UUID.randomUUID().toString());
     private final UsuarioRepository usuarios;
     private final SesionesApi sesiones;
     public AuthController(UsuarioRepository usuarios, SesionesApi sesiones) {
         this.usuarios = usuarios; this.sesiones = sesiones;
     }
-    public record LoginRequest(String rut, String password) {}
+    public record LoginRequest(String rut, String password) {
+        @Override public String toString() { return "Solicitud de acceso protegida"; }
+    }
     public record LoginResponse(Long id, String rut, String nombre, String rol,
-                                Long idGranja, String token) {}
+                                Long idGranja, String token) {
+        @Override public String toString() { return "Respuesta de acceso protegida"; }
+    }
     @PostMapping("/login")
+    @org.springframework.transaction.annotation.Transactional
     public ResponseEntity<?> login(@RequestBody LoginRequest request) {
         if (request == null || request.rut() == null || request.rut().isBlank()
                 || request.password() == null || request.password().isBlank())
             return ResponseEntity.badRequest().body(Map.of("message", "Debes indicar RUT y contraseña"));
         String rut = request.rut().trim().replace(".", "").toUpperCase(Locale.ROOT);
-        Usuario u = usuarios.findByRut(rut).orElse(null);
-        if (u == null || !u.passwordCoincide(request.password()))
+        Usuario u = usuarios.findLockedByRut(rut).orElse(null);
+        boolean coincide = Encriptador.coincide(request.password(), u == null ? hashAuxiliar : u.getPassword());
+        if (u == null || !coincide || u.getEstado() != Usuario.Estado.ACTIVA)
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(Map.of("message", "RUT o contraseña incorrectos"));
         if (u.getRol() == null || u.getIdGranja() == null)

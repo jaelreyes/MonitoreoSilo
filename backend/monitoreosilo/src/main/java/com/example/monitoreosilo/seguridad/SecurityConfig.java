@@ -7,6 +7,7 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 @Configuration
+@org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication
 public class SecurityConfig {
     @Bean
     public SecurityFilterChain seguridad(HttpSecurity http, FiltroToken filtro) throws Exception {
@@ -17,8 +18,13 @@ public class SecurityConfig {
                 .requestCache(c -> c.disable()).formLogin(c -> c.disable())
                 .httpBasic(c -> c.disable()).logout(c -> c.disable())
                 .authorizeHttpRequests(a -> a
-                        .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/registro",
+                                "/api/auth/recuperacion/solicitar", "/api/auth/recuperacion/confirmar").permitAll()
                         .requestMatchers("/error").permitAll()
+                        .requestMatchers("/api/admin/**").hasRole("ADMINISTRADOR")
+                        .requestMatchers("/api/silos/**", "/api/alertas/**", "/api/granjas/**",
+                                "/api/seguimientos/**", "/api/movimientos/**")
+                                .hasAnyRole("OPERARIO", "SUPERVISOR", "JEFATURA")
                         .requestMatchers("/api/**").authenticated().anyRequest().denyAll())
                 .exceptionHandling(e -> e
                         .authenticationEntryPoint((req, res, ex) -> {

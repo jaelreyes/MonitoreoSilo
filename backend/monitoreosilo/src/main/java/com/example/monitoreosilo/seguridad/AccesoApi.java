@@ -23,7 +23,7 @@ public class AccesoApi {
     }
 
     // Obtener usuario autenticado
-    public Usuario usuario() {
+    public Long idUsuario() {
         var auth = SecurityContextHolder.getContext().getAuthentication();
 
         if (auth == null || !(auth.getPrincipal() instanceof Long id)) {
@@ -33,7 +33,11 @@ public class AccesoApi {
             );
         }
 
-        return usuarios.findById(id).orElseThrow(() ->
+        return id;
+    }
+
+    public Usuario usuario() {
+        return usuarios.findById(idUsuario()).filter(Usuario::habilitado).orElseThrow(() ->
                 new ResponseStatusException(
                         HttpStatus.UNAUTHORIZED,
                         "El usuario ya no existe"
@@ -48,7 +52,7 @@ public class AccesoApi {
         return idGranja != null &&
                 (u.getRol() == RolUsuario.SUPERVISOR
                         || u.getRol() == RolUsuario.JEFATURA
-                        || Objects.equals(u.getIdGranja(), idGranja));
+                        || (u.getRol() == RolUsuario.OPERARIO && Objects.equals(u.getIdGranja(), idGranja)));
     }
 
     // Exigir permiso para acceder a una granja
@@ -94,22 +98,25 @@ public class AccesoApi {
 
     // Permisos para revisar alertas
     public void exigirRevisionAlerta() {
-        if (usuario().getRol() == RolUsuario.JEFATURA) {
-            throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN,
-                    "Jefatura tiene acceso de consulta"
-            );
-        }
+        exigirOperarioOSupervisor();
     }
 
     // Permisos para reportar incidencias
     public void exigirReporteIncidencia() {
-        if (usuario().getRol() == RolUsuario.JEFATURA) {
-            throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN,
-                    "Jefatura tiene acceso de consulta"
-            );
-        }
+        exigirOperarioOSupervisor();
+    }
+
+    private void exigirOperarioOSupervisor() {
+        RolUsuario rol = usuario().getRol();
+        if (rol != RolUsuario.OPERARIO && rol != RolUsuario.SUPERVISOR)
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Se requiere operario o supervisor");
+    }
+
+    public Usuario exigirAdministrador() {
+        Usuario actual = usuario();
+        if (actual.getRol() != RolUsuario.ADMINISTRADOR)
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Se requiere administrador");
+        return actual;
     }
 
     // Permisos de OPERARIO

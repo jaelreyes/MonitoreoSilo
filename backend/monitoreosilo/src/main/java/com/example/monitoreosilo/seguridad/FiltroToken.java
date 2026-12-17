@@ -23,7 +23,7 @@ public class FiltroToken extends OncePerRequestFilter {
         if (cabecera != null && cabecera.startsWith("Bearer ")) {
             Long id = sesiones.identificar(cabecera.substring(7));
             if (id != null) usuarios.findById(id).ifPresent(usuario -> {
-                if (usuario.getRol() != null) {
+                if (usuario.habilitado() && id.equals(sesiones.identificar(cabecera.substring(7)))) {
                     var auth = new UsernamePasswordAuthenticationToken(usuario.getId(), null,
                             List.of(new SimpleGrantedAuthority("ROLE_" + usuario.getRol().name())));
                     var contexto = SecurityContextHolder.createEmptyContext();

@@ -11,8 +11,10 @@ import java.util.List;
 
 /** Demo académica incremental: no borra niveles, usuarios ni históricos existentes. */
 @Component
-@ConditionalOnProperty(name = "app.demo.enabled", havingValue = "true", matchIfMissing = true)
+@ConditionalOnProperty(name = "app.demo.enabled", havingValue = "true")
 public class CargadorDatosDemo implements CommandLineRunner {
+    @org.springframework.beans.factory.annotation.Value("${APP_DEMO_PASSWORD}")
+    private String claveDemo;
     private final GranjaRepository granjas;
     private final SiloRepository silos;
     private final UsuarioRepository usuarios;
@@ -77,7 +79,7 @@ public class CargadorDatosDemo implements CommandLineRunner {
     private Usuario usuario(String rut, String nombre, RolUsuario rol, Long idGranja) {
         return usuarios.findByRut(rut).orElseGet(() -> {
             Usuario u = new Usuario(); u.setRut(rut); u.setNombre(nombre); u.setRol(rol);
-            u.setIdGranja(idGranja); u.asignarPassword("1234"); return usuarios.save(u);
+            u.setIdGranja(idGranja); u.asignarPassword(claveDemo); return usuarios.save(u);
         });
     }
 }

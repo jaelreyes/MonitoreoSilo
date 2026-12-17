@@ -13,6 +13,7 @@ public class Usuario {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(unique = true, nullable = false)
     private String rut;
     private String nombre;
 
@@ -21,7 +22,18 @@ public class Usuario {
 
     private Long idGranja;
 
+    public enum Estado { ACTIVA, PENDIENTE, DESACTIVADA }
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private Estado estado = Estado.ACTIVA;
+
+    public boolean habilitado() {
+        return estado == Estado.ACTIVA && rol != null && idGranja != null;
+    }
+
     @JsonIgnore
+    @lombok.ToString.Exclude
     private String password;
 
     public void asignarPassword(String passwordEnPlano) {

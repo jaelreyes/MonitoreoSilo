@@ -25,6 +25,10 @@ public class SesionesApi {
         if (!sesion.vence().isAfter(Instant.now())) { sesiones.remove(clave, sesion); return null; }
         return sesion.idUsuario();
     }
+    public void revocarUsuario(Long id) {
+        sesiones.entrySet().removeIf(e -> e.getValue().idUsuario().equals(id));
+    }
+
     public void revocar(String token) {
         if (token != null && token.length() <= 256) sesiones.remove(hash(token));
     }
