@@ -25,6 +25,11 @@ import java.io.IOException
 import java.time.LocalDateTime
 
 class AlertaRepositoryTest : StringSpec({
+    "La lectura de alertas utiliza la ruta PUT del controlador Spring" {
+        val metodo = SiloApiService::class.java.declaredMethods.single { it.name == "marcarAlertaLeida" }
+        metodo.getAnnotation(retrofit2.http.PUT::class.java)!!.value shouldBe "alertas/{id}/marcar-leida"
+        metodo.parameterAnnotations.first().filterIsInstance<retrofit2.http.Path>().single().value shouldBe "id"
+    }
 
     lateinit var alertaDao: AlertaDao
     lateinit var apiService: SiloApiService

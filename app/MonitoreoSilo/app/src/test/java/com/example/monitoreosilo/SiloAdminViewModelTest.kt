@@ -362,7 +362,7 @@ class SiloAdminViewModelTest : StringSpec({
 
             advanceUntilIdle()
 
-            viewModel.error.value shouldBe "Sin conexion"
+            viewModel.error.value shouldBe "No se pudo eliminar el silo. Revisa tu conexión."
             viewModel.mensaje.value shouldBe null
             viewModel.cargando.value shouldBe false
         }

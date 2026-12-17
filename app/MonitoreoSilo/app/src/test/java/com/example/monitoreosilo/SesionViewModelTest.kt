@@ -153,6 +153,40 @@ class SesionViewModelTest : StringSpec({
     // ESTADOS INICIALES Y RESTAURACION
     // ==========================================
 
+    "Administrador restaurado actualiza Room y cierra tras cambio de contraseña" {
+        probarSesion {
+            val admin = usuario.copy(rol = RolUsuario.ADMINISTRADOR)
+            every { preferencias.getLong("id_usuario", -1L) } returns admin.id
+            every { usuarioDao.obtenerUsuarioPorId(admin.id) } returns flowOf(admin)
+            val vm = crearViewModel()
+            runCurrent()
+            vm.usuarioActual.value shouldBe admin
+            val perfil = com.example.monitoreosilo.network.PerfilDto(admin.id, admin.rut, "Ana Díaz",
+                admin.rol, admin.idGranja, com.example.monitoreosilo.network.EstadoCuenta.ACTIVA)
+            vm.actualizarPerfil(perfil)
+            vm.usuarioActual.value?.nombre shouldBe perfil.nombre
+            coVerify { usuarioDao.insertarUsuarios(listOf(admin.copy(nombre = perfil.nombre))) }
+            vm.claveModificada()
+            vm.usuarioActual.value shouldBe null
+            verify { CredencialApi.borrar() }
+        }
+    }
+
+    "Login del cuarto rol no conserva privilegios obsoletos" {
+        probarSesion {
+            coEvery { apiService.login(any()) } returns Response.success(dto.copy(rol = "ADMINISTRADOR"))
+            val vm = crearViewModel()
+            runCurrent()
+            vm.iniciarSesion(rutValido, passwordValida)
+            runCurrent()
+            vm.usuarioActual.value?.rol shouldBe RolUsuario.ADMINISTRADOR
+            vm.actualizarPerfil(com.example.monitoreosilo.network.PerfilDto(usuario.id, usuario.rut,
+                usuario.nombre, RolUsuario.OPERARIO, usuario.idGranja,
+                com.example.monitoreosilo.network.EstadoCuenta.ACTIVA))
+            vm.usuarioActual.value shouldBe null
+        }
+    }
+
     "01 - Estado inicial correcto" {
         probarSesion {
             val vm = crearViewModel()

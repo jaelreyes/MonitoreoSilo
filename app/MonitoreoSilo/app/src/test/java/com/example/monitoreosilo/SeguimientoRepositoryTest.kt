@@ -633,7 +633,7 @@ class SeguimientoRepositoryTest : StringSpec({
             resultado.isFailure shouldBe true
 
             resultado.exceptionOrNull()?.message shouldBe
-                    "Error inesperado"
+                    "No se pudo completar la operación de seguimientos."
 
             coVerify(exactly = 0) {
                 dao.insertar(any())
@@ -661,7 +661,7 @@ class SeguimientoRepositoryTest : StringSpec({
             resultado.isFailure shouldBe true
 
             resultado.exceptionOrNull()?.message shouldBe
-                    "Error de almacenamiento"
+                    "No se pudo completar la operación de seguimientos."
         }
     }
 

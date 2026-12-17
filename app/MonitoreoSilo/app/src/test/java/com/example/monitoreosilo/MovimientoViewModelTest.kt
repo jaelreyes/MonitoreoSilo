@@ -69,7 +69,14 @@ class MovimientoViewModelTest : StringSpec({
             vm.formulario.value.idReposicion shouldBe 10L
             vm.cambiarCantidad("8")
             vm.cambiarObservaciones("a".repeat(500))
+            vm.formulario.value.errorObservaciones shouldBe null
             vm.cambiarObservaciones("b".repeat(501))
+            vm.formulario.value.errorObservaciones shouldBe "Máximo 500 caracteres."
+            vm.prepararConfirmacion() shouldBe false
+            vm.guardarFormulario()
+            runCurrent()
+            coVerify(exactly = 0) { movimientos.registrarMovimiento(any()) }
+            vm.cambiarObservaciones("a".repeat(500))
             vm.cambiarTipo(TipoMovimiento.CONSUMO)
             vm.elegirReposicion(10)
             vm.iniciarFormulario(1, 4, 10)

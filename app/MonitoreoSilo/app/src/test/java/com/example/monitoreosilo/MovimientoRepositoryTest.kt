@@ -246,7 +246,7 @@ class MovimientoRepositoryTest : StringSpec({
             resultado.isFailure shouldBe true
 
             resultado.exceptionOrNull()?.message shouldBe
-                    "Error inesperado"
+                    "No se pudo completar la operación de movimientos."
         }
     }
 
@@ -681,7 +681,7 @@ class MovimientoRepositoryTest : StringSpec({
             resultado.isFailure shouldBe true
 
             resultado.exceptionOrNull()?.message shouldBe
-                    "Error de almacenamiento"
+                    "No se pudo completar la operación de movimientos."
         }
     }
 

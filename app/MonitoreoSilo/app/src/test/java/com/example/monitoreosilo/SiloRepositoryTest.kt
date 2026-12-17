@@ -63,6 +63,27 @@ class SiloRepositoryTest : StringSpec({
         capacidadTotal = 1500.0
     )
 
+    "Auditoria alta y edicion confirmadas sobreviven a un fallo posterior de lectura" {
+        val api = mockk<SiloApiService>()
+        val repo = SiloRepository(mockk(relaxed = true), api)
+        coEvery { api.crearSilo(nuevoSilo) } returns Response.success(siloDto)
+        coEvery { api.actualizarSilo(1, actualizarSilo) } returns Response.success(siloDto)
+        coEvery { api.obtenerSilosPorGranja(1) } throws IOException("red de prueba")
+        val alta = repo.crearSilo(nuevoSilo)
+        val edicion = repo.actualizarSilo(1, 1, actualizarSilo)
+        listOf(alta.isSuccess, edicion.isSuccess) shouldBe listOf(true, true)
+    }
+
+    "Auditoria errores de escritura no filtran detalles de excepciones" {
+        val api = mockk<SiloApiService>()
+        val repo = SiloRepository(mockk(relaxed = true), api)
+        coEvery { api.crearSilo(nuevoSilo) } throws IOException("detalle interno")
+        coEvery { api.actualizarSilo(1, actualizarSilo) } throws IllegalArgumentException("detalle interno")
+        coEvery { api.eliminarSilo(1) } throws IllegalStateException("detalle interno")
+        val resultados = listOf(repo.crearSilo(nuevoSilo), repo.actualizarSilo(1,1,actualizarSilo), repo.eliminarSilo(1))
+        resultados.map { it.exceptionOrNull()?.message?.contains("detalle interno") } shouldBe listOf(false,false,false)
+    }
+
     // CONSULTAS LOCALES
 
     "Obtener un silo por su ID desde Room" {
@@ -138,7 +159,7 @@ class SiloRepositoryTest : StringSpec({
             } returns Response.success(listOf(siloDto))
 
             coEvery {
-                dao.insertarSilos(any())
+                dao.reconciliar(1L, any())
             } returns Unit
 
             val repository = SiloRepository(dao, api)
@@ -149,7 +170,7 @@ class SiloRepositoryTest : StringSpec({
             resultado.isSuccess shouldBe true
 
             coVerify(exactly = 1) {
-                dao.insertarSilos(listOf(silo))
+                dao.reconciliar(1L, listOf(silo))
             }
         }
     }
@@ -180,7 +201,7 @@ class SiloRepositoryTest : StringSpec({
                     "Se mantienen los datos guardados."
 
             coVerify(exactly = 0) {
-                dao.insertarSilos(any())
+                dao.reconciliar(1L, any())
             }
         }
     }
@@ -229,7 +250,7 @@ class SiloRepositoryTest : StringSpec({
             resultado.isFailure shouldBe true
 
             coVerify(exactly = 0) {
-                dao.insertarSilos(any())
+                dao.reconciliar(1L, any())
             }
         }
     }
@@ -253,7 +274,7 @@ class SiloRepositoryTest : StringSpec({
                 .isFailure shouldBe true
 
             coVerify(exactly = 0) {
-                dao.insertarSilos(any())
+                dao.reconciliar(1L, any())
             }
         }
     }
@@ -277,7 +298,7 @@ class SiloRepositoryTest : StringSpec({
                 .isFailure shouldBe true
 
             coVerify(exactly = 0) {
-                dao.insertarSilos(any())
+                dao.reconciliar(1L, any())
             }
         }
     }
@@ -305,7 +326,7 @@ class SiloRepositoryTest : StringSpec({
                     "Se muestran los datos guardados en el teléfono."
 
             coVerify(exactly = 0) {
-                dao.insertarSilos(any())
+                dao.reconciliar(1L, any())
             }
         }
     }
@@ -328,7 +349,7 @@ class SiloRepositoryTest : StringSpec({
             } returns Response.success(listOf(siloDto))
 
             coEvery {
-                dao.insertarSilos(any())
+                dao.reconciliar(1L, any())
             } returns Unit
 
             val repository = SiloRepository(dao, api)
@@ -341,7 +362,7 @@ class SiloRepositoryTest : StringSpec({
             }
 
             coVerify(exactly = 1) {
-                dao.insertarSilos(listOf(silo))
+                dao.reconciliar(1L, listOf(silo))
             }
         }
     }
@@ -392,7 +413,7 @@ class SiloRepositoryTest : StringSpec({
 
             resultado.isFailure shouldBe true
             resultado.exceptionOrNull()?.message shouldBe
-                    "Sin conexion"
+                    "No se pudo conectar con el servidor."
         }
     }
 
@@ -426,7 +447,7 @@ class SiloRepositoryTest : StringSpec({
             } returns Response.success(listOf(dtoEditado))
 
             coEvery {
-                dao.insertarSilos(any())
+                dao.reconciliar(1L, any())
             } returns Unit
 
             val repository = SiloRepository(dao, api)
@@ -438,7 +459,7 @@ class SiloRepositoryTest : StringSpec({
             ).isSuccess shouldBe true
 
             coVerify(exactly = 1) {
-                dao.insertarSilos(listOf(siloEditado))
+                dao.reconciliar(1L, listOf(siloEditado))
             }
         }
     }
@@ -498,7 +519,7 @@ class SiloRepositoryTest : StringSpec({
             resultado.isFailure shouldBe true
 
             resultado.exceptionOrNull()?.message shouldBe
-                    "Sin conexion"
+                    "No se pudo conectar con el servidor."
         }
     }
 
@@ -711,7 +732,7 @@ class SiloRepositoryTest : StringSpec({
             resultado.isFailure shouldBe true
 
             resultado.exceptionOrNull()?.message shouldBe
-                    "Ocurrió un problema al eliminar el silo: Error inesperado"
+                    "No se pudo confirmar la eliminación. Actualiza la lista."
         }
     }
 

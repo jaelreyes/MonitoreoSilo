@@ -62,7 +62,7 @@ class SeguimientoViewModelTest : StringSpec({
         "2026-10-20T10:00:00"
     )
 
-    val fechaProgramada = "2026-10-25T10:00:00"
+    val fechaProgramada = LocalDateTime.now().plusDays(2).toString()
 
     val granja1 = Granja(
         id = 1L,

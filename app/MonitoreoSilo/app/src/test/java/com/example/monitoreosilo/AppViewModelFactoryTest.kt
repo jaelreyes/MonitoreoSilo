@@ -46,6 +46,7 @@ class AppViewModelFactoryTest : StringSpec({
         every { preferencias.getLong("id_usuario", -1L) } returns -1L
         every { AppDatabase.getInstance(aplicacion) } returns base
         every { RetrofitClient.apiService } returns api
+        every { RetrofitClient.cuentas } returns mockk()
         every { base.granjaDao() } returns granjaDao
         every { granjaDao.obtenerGranjas() } returns flowOf(emptyList())
         every { base.siloDao() } returns mockk()
@@ -67,6 +68,8 @@ class AppViewModelFactoryTest : StringSpec({
     }
 
     val modelos = listOf(
+        RegistroViewModel::class.java, RecuperacionViewModel::class.java,
+        PerfilViewModel::class.java, UsuarioAdminViewModel::class.java,
         SeguimientoViewModel::class.java, SesionViewModel::class.java,
         SeleccionMovimientoViewModel::class.java, SiloListViewModel::class.java,
         SiloAdminViewModel::class.java, SiloDetailViewModel::class.java,
