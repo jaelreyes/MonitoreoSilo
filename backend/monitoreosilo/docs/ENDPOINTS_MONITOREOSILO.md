@@ -1,10 +1,10 @@
 # MonitoreoSilo — Documentación de endpoints REST
 
 **URL base local:** `http://localhost:8080`
-**Backend:** Java / Spring Boot / MySQL
-**Autenticación:** token Bearer, salvo el login.
+**Backend** Java 21, Spring Boot y MariaDB.
+**Autenticación** Bearer excepto login, registro y los dos pasos públicos de recuperación.
 
-> Fuente: controladores del backend incluidos en `ev2.zip` y ampliación de `SiloController` implementada y probada durante esta conversación. El ZIP original no incluye los tres endpoints nuevos de silos; se documentan según la versión que acabamos de trabajar.
+Para instalar, consultar los cuatro roles y revisar la ejecución de las pruebas, ver el [README](../../../README.md).
 
 ## Cómo autenticarse
 
@@ -25,7 +25,7 @@
 
 Respuesta `200 OK`: objeto con `id`, `rut`, `nombre`, `rol`, `idGranja` y `token`.
 
-## Resumen completo
+## Rutas originales y operaciones de silos
 
 | Módulo | Método | Endpoint | Descripción | Acceso / permiso |
 |---|---|---|---|---|
@@ -51,7 +51,7 @@ Respuesta `200 OK`: objeto con `id`, `rut`, `nombre`, `rol`, `idGranja` y `token
 | Seguimientos | POST | `/api/seguimientos` | Crear seguimiento | Permiso verificado por `SeguimientoService` |
 | Seguimientos | PUT | `/api/seguimientos/{id}/cerrar` | Cerrar seguimiento | Permiso verificado por `SeguimientoService` |
 
-**Total: 21 endpoints** (18 originales + 3 nuevos del CRUD de silos).
+Estas 21 operaciones se complementan con 13 rutas nuevas documentadas en [Cuentas EFT](CUENTAS_EFT.md). El administrador solo accede a su perfil, la sesión y las rutas de administración. Las granjas asignables se consultan en `GET /api/admin/granjas`.
 
 ## Detalle y ejemplos por módulo
 
@@ -105,7 +105,7 @@ Respuesta `200 OK`: objeto con `id`, `rut`, `nombre`, `rol`, `idGranja` y `token
 
 **GET `/api/usuarios/{id}`** — Consulta el usuario autenticado por su propio ID; otro ID produce `403 Forbidden`.
 
-**No existen endpoints POST, PUT o DELETE de usuarios en los controladores revisados.**
+El titular actualiza nombre y contraseña en `/api/usuarios/me` y `/api/usuarios/me/password`. La gestión de cuentas ajenas utiliza [las rutas administrativas](CUENTAS_EFT.md).
 
 ### 5. Movimientos
 
@@ -162,9 +162,7 @@ Respuesta `200 OK`: objeto con `id`, `rut`, `nombre`, `rol`, `idGranja` y `token
 
 ## Notas importantes
 
-- Las rutas originales fueron verificadas en los controladores del ZIP `ev2.zip`.
-- Los endpoints `POST`, `PUT` y `DELETE` de silos corresponden al código agregado posteriormente y probado desde Postman en esta conversación.
-- El permiso general de `/api/**` exige autenticación, excepto `/api/auth/login`; cada controlador o servicio aplica sus reglas adicionales.
+- Las reglas se aplican en SecurityConfig, AccesoApi, los controladores y sus servicios.
 - El detalle de autorización de creación y cierre de seguimientos no se determina solamente a partir del controlador: se delega a `SeguimientoService`.
-- La prueba de acceso denegado para OPERARIO y SUPERVISOR en el CRUD de silos sigue pendiente.
+- Las escrituras de silos requieren JEFATURA.
 - En un emulador Android, `localhost` apunta al emulador, no al PC. La URL para Retrofit se configura según el dispositivo y la red; no sustituir la configuración que ya funcionaba sin revisarla.

@@ -1,5 +1,17 @@
 # Pruebas de MonitoreoSilo
 
+## Entrega EFT del 17 de diciembre de 2026
+
+**512 pruebas aprobadas** entre 448 unitarias Android, 38 de backend, 25 instrumentadas ordinarias y un recorrido integral real. JaCoCo registró **97,63 %** de cobertura combinada de Repository y ViewModel (1.609 de 1.648 líneas).
+
+Consulta la [guía de pruebas EFT](GUIA_PRUEBAS_EFT.md) para reproducir las comprobaciones y el [README](../../../README.md#compilación-release-y-firma) para verificar el APK definitivo.
+
+---
+
+## Anexo histórico de la evaluación de noviembre
+
+Las secciones 1 a 9 documentan exclusivamente la versión del 29 de noviembre. Sus resultados y su APK son anteriores a la entrega EFT.
+
 **Asignatura:** Desarrollo de Aplicaciones Móviles — DSY1105  
 **Autora:** Jael Reyes  
 **Fecha de actualización:** 29 de noviembre de 2026
@@ -123,7 +135,7 @@ movimiento en proceso de guardado, se conserva su contexto original.
 
 Se incorporaron cinco casos adicionales de regresión, incluyendo cambios
 rápidos de selección, cancelación y respuestas de guardado posteriores
-al cambio de silo. La suite final alcanzó 424 pruebas aprobadas.
+al cambio de silo. La suite de noviembre alcanzó 424 pruebas aprobadas.
 
 ## 7. Reproducción de pruebas
 
