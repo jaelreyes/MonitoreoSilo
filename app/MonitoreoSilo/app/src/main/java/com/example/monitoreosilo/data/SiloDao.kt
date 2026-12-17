@@ -6,6 +6,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
+import androidx.room.Transaction
 import com.example.monitoreosilo.model.Silo
 import kotlinx.coroutines.flow.Flow
 
@@ -28,6 +29,18 @@ interface SiloDao {
     // Guardar o actualizar silos obtenidos desde el backend
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertarSilos(silos: List<Silo>)
+
+    @Query("SELECT id FROM silos WHERE idGranja = :granja")
+    suspend fun idsDeGranja(granja: Long): List<Long>
+
+    // Solo para el listado completo y validado de una granja, nunca para consultas filtradas.
+    @Transaction
+    suspend fun reconciliar(granja: Long, recibidos: List<Silo>) {
+        val ids = recibidos.mapTo(hashSetOf()) { it.id }
+        require(ids.size == recibidos.size && recibidos.all { it.idGranja == granja && it.id > 0 })
+        idsDeGranja(granja).filterNot(ids::contains).forEach { eliminarSiloPorId(it) }
+        insertarSilos(recibidos)
+    }
 
     // Actualizar un silo existente
     @Update

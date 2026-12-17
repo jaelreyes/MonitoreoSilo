@@ -9,6 +9,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.layout.ContentScale
 import com.example.monitoreosilo.R
 import androidx.compose.material.icons.filled.PersonOutline
+import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
@@ -37,6 +39,8 @@ import com.example.monitoreosilo.ui.viewmodel.SesionViewModel
 @Composable
 fun LoginScreen(
     viewModel: SesionViewModel,
+    onRegistro: () -> Unit = {},
+    onRecuperar: (() -> Unit)? = null,
     onLoginExitoso: () -> Unit
 ) {
     var rutIngresado by rememberSaveable {
@@ -110,11 +114,11 @@ fun LoginScreen(
                         .clip(MaterialTheme.shapes.medium)
                 )
 
-                Text(
-                    text = "Monitoreo de Silos",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = colores.primary
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    LogoSilo()
+                    Spacer(Modifier.width(10.dp))
+                    Text("Monitoreo de Silos", style = MaterialTheme.typography.headlineSmall, color = colores.primary)
+                }
 
                 Text(
                     text = "Control de alimento por granja y silo",
@@ -250,10 +254,12 @@ fun LoginScreen(
             )
 
             TextButton(
-                onClick = { mostrarAyudaAcceso = true },
+                onClick = onRecuperar ?: { mostrarAyudaAcceso = true },
                 enabled = !cargando,
                 modifier = Modifier.align(Alignment.End)
             ) {
+                Icon(Icons.Default.Key, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
                 Text("¿Olvidaste tu contraseña?")
             }
 
@@ -313,11 +319,11 @@ fun LoginScreen(
                 }
             }
 
-            Text(
-                text = "Acceso para operarios, supervisores y jefaturas.",
-                style = MaterialTheme.typography.bodySmall,
-                color = colores.onSurfaceVariant
-            )
+            OutlinedButton(onClick = onRegistro, enabled = !cargando, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.PersonAdd, null, Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Registrarse")
+            }
         }
     }
     if (mostrarAyudaAcceso) {

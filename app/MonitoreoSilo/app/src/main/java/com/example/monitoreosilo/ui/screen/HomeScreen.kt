@@ -39,6 +39,7 @@ fun HomeScreen(
     onVerResumen: () -> Unit,
     onNuevoMovimiento: () -> Unit = {}
 ) {
+    if (!usuario.rol.operativo) return
     val iconoSilo = ImageVector.vectorResource(R.drawable.ic_silo)
     val iconoGranja = ImageVector.vectorResource(R.drawable.ic_granja)
     val context = LocalContext.current
@@ -47,12 +48,14 @@ fun HomeScreen(
     }
 
     val rol = when (usuario.rol) {
+        RolUsuario.ADMINISTRADOR -> "Administrador"
         RolUsuario.OPERARIO -> "Operario"
         RolUsuario.SUPERVISOR -> "Supervisor"
         RolUsuario.JEFATURA -> "Jefatura"
     }
 
     val indicacion = when (usuario.rol) {
+        RolUsuario.ADMINISTRADOR -> "Gestiona las cuentas de usuario."
         RolUsuario.OPERARIO -> "Consulta tus silos y registra las entradas o salidas de alimento."
         RolUsuario.SUPERVISOR -> "Revisa los avisos y consulta las granjas para coordinar la reposición."
         RolUsuario.JEFATURA -> "Consulta disponibilidad, consumos y reportes para apoyar decisiones."
@@ -132,6 +135,7 @@ fun HomeScreen(
                 }
 
                 when (usuario.rol) {
+                    RolUsuario.ADMINISTRADOR -> Unit
 
                     RolUsuario.OPERARIO -> {
                         AccesoInicio(

@@ -23,36 +23,51 @@ class SeguimientoViewModel(
     val casos = id.flatMapLatest { if (it == null) flowOf(emptyList<SeguimientoSilo>()) else repository.obtener(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     @OptIn(ExperimentalCoroutinesApi::class)
+    private val siloActual = id.flatMapLatest { seleccionado ->
+        if (seleccionado == null) flowOf(null) else silos.obtenerSiloPorId(seleccionado)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
     val encabezado = id.flatMapLatest { seleccionado ->
-        if (seleccionado == null) flowOf("") else combine(silos.obtenerSiloPorId(seleccionado), granjas.obtenerGranjas()) { silo, lista ->
-            silo?.let { "${lista.firstOrNull { g -> g.id == it.idGranja }?.nombre ?: "Granja #${it.idGranja}"} · ${it.codigo}" } ?: "Silo #$seleccionado"
+        if (seleccionado == null) flowOf("") else combine(siloActual, granjas.obtenerGranjas()) { silo, lista ->
+            silo?.takeIf { it.id == seleccionado }?.let { "${lista.firstOrNull { g -> g.id == it.idGranja }?.nombre ?: "Granja #${it.idGranja}"} · ${it.codigo}" } ?: "Silo #$seleccionado"
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
     fun cargar(idSilo: Long) {
         if (_ocupado.value || idSilo <= 0) return
+        if (id.value != idSilo) limpiarMensaje()
         id.value = idSilo
         ejecutar { repository.sincronizar(idSilo) }
     }
+    private val _campos = MutableStateFlow(ErroresSeguimiento())
+    val campos = _campos.asStateFlow()
+    fun corregir(errores: ErroresSeguimiento) {
+        if (_error.value == _campos.value.primero) _error.value = null
+        _campos.value = errores
+    }
+    private fun aceptar(errores: ErroresSeguimiento): Boolean {
+        if (_ocupado.value) return false
+        _campos.value = errores
+        _error.value = errores.primero
+        return errores.primero == null
+    }
     fun crear(tipo: String, descripcion: String, fecha: String?, cantidadTexto: String = "") {
         val silo = id.value ?: return
-        if (descripcion.isBlank() || descripcion.trim().length > 500) {
-            _error.value = "Ingresa una descripción de 1 a 500 caracteres."; return
-        }
+        val capacidad = siloActual.value?.takeIf { it.id == silo }?.capacidadTotal
+        if (!aceptar(validarSeguimiento(tipo, descripcion, fecha, cantidadTexto, capacidad))) return
         val cantidad = if (tipo == "REPOSICION") cantidadTexto.trim().replace(',', '.').toDoubleOrNull() else null
-        if (tipo == "REPOSICION" && (cantidad == null || !cantidad.isFinite() || cantidad <= 0)) {
-            _error.value = "Ingresa la cantidad a reponer en kilos, mayor a cero."; return
-        }
         ejecutar(if (tipo == "REPOSICION") "Reposición programada." else "Problema reportado.") {
             repository.crear(NuevoSeguimientoRequest(silo, tipo, descripcion.trim(), if (tipo == "REPOSICION") fecha else null, cantidad))
         }
     }
     fun cerrar(idCaso: Long, respuesta: String) {
-        if (respuesta.isBlank() || respuesta.trim().length > 500) {
-            _error.value = "Ingresa una respuesta de 1 a 500 caracteres."; return
-        }
+        if (!aceptar(validarCierre(respuesta))) return
         ejecutar("Seguimiento actualizado.") { repository.cerrar(idCaso, respuesta.trim()) }
     }
-    fun limpiarMensaje() { _mensaje.value = null }
+    fun limpiarMensaje() {
+        _mensaje.value = null
+        corregir(ErroresSeguimiento())
+    }
     private fun ejecutar(mensaje: String? = null, accion: suspend () -> Result<Unit>) {
         if (_ocupado.value) return
         _ocupado.value = true; _error.value = null; _mensaje.value = null

@@ -30,6 +30,8 @@ class AlertasWorker(appContext: Context, workerParams: WorkerParameters) :
         if (!gestor.estanHabilitadas()) return Result.success()
         return try {
             val db = AppDatabase.getInstance(applicationContext)
+            val usuario = db.usuarioDao().obtenerUsuarioPorId(sesion.getLong("id_usuario", -1L)).first()
+            if (usuario == null || !usuario.rol.operativo || !vigente()) return Result.success()
             val api = RetrofitClient.apiService
             val silosRepo = SiloRepository(db.siloDao(), api)
             val alertasRepo = AlertaRepository(db.alertaDao(), api)

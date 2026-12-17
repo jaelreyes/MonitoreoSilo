@@ -94,7 +94,7 @@ fun RegistrarMovimientoScreen(
                     DropdownMenu(menuReposiciones, onDismissRequest = { menuReposiciones = false }) {
                         DropdownMenuItem(text = { Text("Sin vincular") },
                             onClick = { viewModel.elegirReposicion(null); menuReposiciones = false })
-                        reposiciones.filter { it.idSilo == idSilo && (it.cantidadPendiente() ?: 0.0) > 0 }.forEach { caso ->
+                        reposiciones.filter { it.idSilo == idSilo }.forEach { caso ->
                             DropdownMenuItem(
                                 text = { Text("#${caso.id} · Pendiente: ${numero.format(checkNotNull(caso.cantidadPendiente()))} kg") },
                                 onClick = { viewModel.elegirReposicion(caso.id); menuReposiciones = false })
@@ -148,14 +148,17 @@ fun RegistrarMovimientoScreen(
             OutlinedTextField(
                 value = formulario.observaciones, onValueChange = viewModel::cambiarObservaciones,
                 label = { Text("Observaciones (opcional)") }, enabled = !guardando,
-                supportingText = { Text("${formulario.observaciones.length}/500") },
+                isError = formulario.errorObservaciones != null,
+                supportingText = { Text(formulario.errorObservaciones ?: "${formulario.observaciones.length}/500") },
+                trailingIcon = if (formulario.errorObservaciones != null) {
+                    { Icon(Icons.Default.ErrorOutline, "Observaciones inválidas") }
+                } else null,
                 minLines = 2, modifier = Modifier.fillMaxWidth()
             )
             errores.general?.let { Text(it, color = colores.error) }
             Button(
                 onClick = { foco.clearFocus(); if (viewModel.prepararConfirmacion()) onConfirmarMovimiento() },
-                enabled = !guardando && !actualizando && formulario.idSilo == idSilo && formulario.idUsuario == idUsuario &&
-                    (!vinculada || (pendiente != null && pendiente > 0)),
+                enabled = !guardando && !actualizando && formulario.idSilo == idSilo && formulario.idUsuario == idUsuario,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
             ) { Text(if (vinculada) "Revisar recepción" else "Revisar movimiento") }
             Text("Podrás revisar los datos antes de guardarlos.", style = MaterialTheme.typography.bodySmall,

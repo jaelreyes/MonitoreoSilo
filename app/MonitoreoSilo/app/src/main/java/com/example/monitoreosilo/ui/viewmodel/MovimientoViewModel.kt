@@ -25,7 +25,9 @@ data class MovimientoFormularioUiState(
     val cantidadTexto: String = "",
     val observaciones: String = "",
     val idReposicion: Long? = null
-)
+) {
+    val errorObservaciones get() = if (observaciones.length > 500) "Máximo 500 caracteres." else null
+}
 
 data class MovimientoErrores(val cantidad: String? = null, val general: String? = null)
 
@@ -63,7 +65,7 @@ class MovimientoViewModel(
         limpiarError()
     }
     fun cambiarObservaciones(texto: String) {
-        if (!_guardando.value && texto.length <= 500) _formulario.value = _formulario.value.copy(observaciones = texto)
+        if (!_guardando.value) _formulario.value = _formulario.value.copy(observaciones = texto)
     }
     fun elegirReposicion(id: Long?) {
         if (!_guardando.value && _formulario.value.tipo == TipoMovimiento.CARGA)
@@ -71,7 +73,7 @@ class MovimientoViewModel(
     }
     fun prepararConfirmacion(): Boolean {
         limpiarError()
-        if (!validarCantidad(_formulario.value.cantidadTexto)) return false
+        if (!validarCantidad(_formulario.value.cantidadTexto) || _formulario.value.errorObservaciones != null) return false
         return validarRecepcion(convertirCantidad(_formulario.value.cantidadTexto) ?: return false)
     }
     fun guardarFormulario() {
@@ -101,7 +103,7 @@ class MovimientoViewModel(
     @OptIn(ExperimentalCoroutinesApi::class)
     val reposiciones: StateFlow<List<SeguimientoSilo>> = _idSilo.flatMapLatest { id ->
         if (id == null) flowOf(emptyList<SeguimientoSilo>()) else seguimientoRepository.obtener(id)
-    }.map { lista -> lista.filter { it.tipo == "REPOSICION" && it.estado == "PROGRAMADA" } }
+    }.map { lista -> lista.filter { it.tipo == "REPOSICION" && it.estado == "PROGRAMADA" && (it.cantidadPendiente() ?: 0.0) > 0 } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val nombreGranja: StateFlow<String> = combine(silo, granjaRepository.obtenerGranjas()) { silo, granjas ->
@@ -134,6 +136,10 @@ class MovimientoViewModel(
                 val r = seguimientoRepository.sincronizar(id)
                 if (versionContexto == version) _error.value = if (r.isFailure)
                     "No se pudieron actualizar las reposiciones. Comprueba la conexión y vuelve a intentar." else null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (versionContexto == version) _error.value = "No se pudieron actualizar las reposiciones. Comprueba la conexión y vuelve a intentar."
             } finally {
                 if (versionContexto == version) _actualizandoReposiciones.value = false
             }
@@ -181,6 +187,7 @@ class MovimientoViewModel(
             return
         }
         val extras = _formulario.value
+        if (extras.errorObservaciones != null) return
         if (extras.idReposicion != null && !validarRecepcion(cantidad)) return
         val version = versionContexto
         _guardando.value = true

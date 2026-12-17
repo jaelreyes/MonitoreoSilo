@@ -98,7 +98,7 @@ interface SiloApiService {
     suspend fun obtenerAlertas(): Response<List<AlertaDto>>
 
     // Marcar una alerta como leída
-    @PUT("alertas/{id}/leer")
+    @PUT("alertas/{id}/marcar-leida")
     suspend fun marcarAlertaLeida(
         @Path("id") idAlerta: Long
     ): Response<AlertaDto>

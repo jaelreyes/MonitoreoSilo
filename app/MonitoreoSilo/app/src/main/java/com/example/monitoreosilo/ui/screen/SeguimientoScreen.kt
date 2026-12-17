@@ -11,6 +11,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Build
@@ -43,6 +44,7 @@ fun SeguimientoScreen(
     val encabezado by viewModel.encabezado.collectAsStateWithLifecycle()
     val casos by viewModel.casos.collectAsStateWithLifecycle()
     val ocupado by viewModel.ocupado.collectAsStateWithLifecycle()
+    val campos by viewModel.campos.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
     val mensaje by viewModel.mensaje.collectAsStateWithLifecycle()
 
@@ -64,7 +66,7 @@ fun SeguimientoScreen(
 
     val problemas = pestana == 0
     val tipoActual = if (problemas) "INCIDENCIA" else "REPOSICION"
-    val puedeCrear = if (problemas) rol != RolUsuario.JEFATURA else rol == RolUsuario.SUPERVISOR
+    val puedeCrear = if (problemas) rol.revisaAlertas else rol == RolUsuario.SUPERVISOR
     val registros = casos.filter { it.idSilo == idSilo && it.tipo == tipoActual }
     val activos = registros.count { it.estado == "PENDIENTE" || it.estado == "PROGRAMADA" }
     val visibles = registros.filter {
@@ -166,7 +168,7 @@ fun SeguimientoScreen(
                 }
             }
             if (ocupado) item { LinearProgressIndicator(modifier = Modifier.fillMaxWidth()) }
-            error?.let { texto ->
+            error?.takeIf { campos.primero == null }?.let { texto ->
                 item {
                     Surface(color = colores.errorContainer, shape = MaterialTheme.shapes.small) {
                         Text(texto, Modifier.padding(14.dp), color = colores.onErrorContainer)
@@ -202,24 +204,28 @@ fun SeguimientoScreen(
                         )
                         if (!problemas) OutlinedTextField(
                             value = cantidadTexto,
-                            onValueChange = { cantidadTexto = it },
+                            onValueChange = { cantidadTexto = it; viewModel.corregir(campos.copy(cantidad = null)) },
                             enabled = !ocupado,
                             label = { Text("Cantidad a reponer") },
                             placeholder = { Text("Ejemplo: 1000") },
                             suffix = { Text("kg") },
-                            supportingText = { Text("Cantidad total que se espera recibir en esta entrega.") },
+                            isError = campos.cantidad != null,
+                            trailingIcon = if (campos.cantidad != null) { { Icon(Icons.Default.ErrorOutline, "Error") } } else null,
+                            supportingText = { Text(campos.cantidad ?: "Cantidad total que se espera recibir en esta entrega.") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             singleLine = true, modifier = Modifier.fillMaxWidth()
                         )
                         OutlinedTextField(
                             value = descripcion,
-                            onValueChange = { if (it.length <= 500) descripcion = it },
+                            onValueChange = { descripcion = it; viewModel.corregir(campos.copy(descripcion = null)) },
                             enabled = !ocupado,
                             label = { Text(if (problemas) "¿Qué ocurrió?" else "Detalle de la entrega") },
                             placeholder = {
                                 Text(if (problemas) "Ej.: La tapa no cierra correctamente." else "Ej.: Entrega de alimento de engorda.")
                             },
-                            supportingText = { Text("${descripcion.length}/500") },
+                            isError = campos.descripcion != null,
+                            trailingIcon = if (campos.descripcion != null) { { Icon(Icons.Default.ErrorOutline, "Error") } } else null,
+                            supportingText = { Text(campos.descripcion ?: "${descripcion.length}/500") },
                             minLines = 2,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -228,21 +234,25 @@ fun SeguimientoScreen(
                                 onClick = {
                                     DatePickerDialog(context, { _, anio, mes, dia ->
                                         TimePickerDialog(context, { _, hora, minuto ->
+                                            viewModel.corregir(campos.copy(fecha = null))
                                             fechaTexto = LocalDateTime.of(anio, mes + 1, dia, hora, minuto).toString()
                                         }, fecha.hour, fecha.minute, true).show()
                                     }, fecha.year, fecha.monthValue - 1, fecha.dayOfMonth).show()
                                 },
                                 enabled = !ocupado,
                                 modifier = Modifier.fillMaxWidth()
-                            ) { Text("Llegada prevista: ${fecha.format(formato)}") }
-                            Text("Selecciona una fecha y hora futuras.", style = MaterialTheme.typography.bodySmall,
-                                color = colores.onSurfaceVariant)
+                            ) {
+                                if (campos.fecha != null) Icon(Icons.Default.ErrorOutline, "Error", tint = colores.error)
+                                Text("Llegada prevista: ${fecha.format(formato)}")
+                            }
+                            Text(campos.fecha ?: "Selecciona una fecha y hora futuras.", style = MaterialTheme.typography.bodySmall,
+                                color = if (campos.fecha != null) colores.error else colores.onSurfaceVariant)
                         }
                         Button(
                             onClick = { viewModel.crear(tipoActual, descripcion, if (problemas) null else fechaTexto, cantidadTexto) },
-                            enabled = !ocupado && descripcion.isNotBlank() && (problemas || cantidadTexto.isNotBlank()), modifier = Modifier.fillMaxWidth()
+                            enabled = !ocupado, modifier = Modifier.fillMaxWidth()
                         ) { Text(if (problemas) "Enviar reporte" else "Guardar programación") }
-                        TextButton(onClick = { creando = false }, enabled = !ocupado) { Text("Cancelar") }
+                        TextButton(onClick = { creando = false; viewModel.limpiarMensaje() }, enabled = !ocupado) { Text("Cancelar") }
                     }
                 }
             }
@@ -363,17 +373,19 @@ fun SeguimientoScreen(
                                 HorizontalDivider()
                                 OutlinedTextField(
                                     value = respuesta,
-                                    onValueChange = { if (it.length <= 500) respuesta = it },
+                                    onValueChange = { respuesta = it; viewModel.corregir(campos.copy(respuesta = null)) },
                                     enabled = !ocupado,
                                     label = { Text(if (problemas) "¿Cómo se solucionó?" else "¿Por qué se cancela?") },
-                                    supportingText = { Text("${respuesta.length}/500") },
+                                    isError = campos.respuesta != null,
+                                    trailingIcon = if (campos.respuesta != null) { { Icon(Icons.Default.ErrorOutline, "Error") } } else null,
+                                    supportingText = { Text(campos.respuesta ?: "${respuesta.length}/500") },
                                     minLines = 2, modifier = Modifier.fillMaxWidth()
                                 )
                                 Button(
                                     onClick = { viewModel.cerrar(caso.id, respuesta) },
-                                    enabled = !ocupado && respuesta.isNotBlank(), modifier = Modifier.fillMaxWidth()
+                                    enabled = !ocupado, modifier = Modifier.fillMaxWidth()
                                 ) { Text(if (problemas) "Confirmar solución" else "Confirmar cancelación") }
-                                TextButton(onClick = { idCerrar = null }, enabled = !ocupado) { Text("Volver") }
+                                TextButton(onClick = { idCerrar = null; viewModel.limpiarMensaje() }, enabled = !ocupado) { Text("Volver") }
                             } else {
                                 OutlinedButton(
                                     onClick = {

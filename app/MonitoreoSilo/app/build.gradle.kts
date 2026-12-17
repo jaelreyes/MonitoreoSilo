@@ -29,12 +29,29 @@ android {
         versionName = "1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
+    // Solo habilitar la firma si la sesión de compilación aporta los cuatro valores.
+    val rutaJks = providers.environmentVariable("SILO_JKS_PATH").orNull
+    val aliasFirma = providers.environmentVariable("SILO_KEY_ALIAS").orNull
+    val claveAlmacen = providers.environmentVariable("SILO_STORE_PASSWORD").orNull
+    val claveFirma = providers.environmentVariable("SILO_KEY_PASSWORD").orNull
+    val firmaDisponible = listOf(rutaJks, aliasFirma, claveAlmacen, claveFirma).all { !it.isNullOrBlank() }
+    signingConfigs {
+        if (firmaDisponible) {
+            create("release") {
+                storeFile = file(requireNotNull(rutaJks))
+                storePassword = claveAlmacen
+                keyAlias = aliasFirma
+                keyPassword = claveFirma
+            }
+        }
+    }
     buildTypes {
         debug {
             enableUnitTestCoverage = true
         }
 
         release {
+            if (firmaDisponible) signingConfig = signingConfigs.getByName("release")
             optimization { enable = false }
         }
     }

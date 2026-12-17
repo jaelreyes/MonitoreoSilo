@@ -17,10 +17,15 @@ class AppViewModelFactory(context: Context) : ViewModelProvider.Factory {
     private val appContext = context.applicationContext
     private val database = AppDatabase.getInstance(appContext)
     private val apiService = RetrofitClient.apiService
+    private val cuentas by lazy { com.example.monitoreosilo.repository.CuentaRepository(RetrofitClient.cuentas) }
 
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         return when {
+            modelClass == RegistroViewModel::class.java -> RegistroViewModel(cuentas) as T
+            modelClass == RecuperacionViewModel::class.java -> RecuperacionViewModel(cuentas) as T
+            modelClass == PerfilViewModel::class.java -> PerfilViewModel(cuentas) as T
+            modelClass == UsuarioAdminViewModel::class.java -> UsuarioAdminViewModel(cuentas) as T
 
             modelClass.isAssignableFrom(SeguimientoViewModel::class.java) ->
                 SeguimientoViewModel(

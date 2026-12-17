@@ -15,14 +15,15 @@ object RetrofitClient {
     private val cliente = OkHttpClient.Builder()
         .addInterceptor { chain ->
             val original = chain.request()
-            val esLogin = original.url.encodedPath.endsWith("/auth/login")
-            val token = if (esLogin) null else CredencialApi.token()
+            val publica = esPublica(original.url.encodedPath)
+            val token = if (publica) null else CredencialApi.token()
             val nueva = original.newBuilder().apply {
-                if (!esLogin && original.header("Authorization") == null && token != null)
+                if (publica) removeHeader("Authorization")
+                else if (original.header("Authorization") == null && token != null)
                     header("Authorization", "Bearer $token")
             }.build()
             val respuesta = chain.proceed(nueva)
-            if (!esLogin && respuesta.code == 401) {
+            if (!publica && respuesta.code == 401) {
                 val usado = nueva.header("Authorization")?.removePrefix("Bearer ")
                 CredencialApi.marcarVencida(usado)
             }
@@ -31,9 +32,16 @@ object RetrofitClient {
         .addInterceptor(logging)
         .build()
 
-    val apiService: SiloApiService by lazy {
+    internal fun esPublica(ruta: String) = ruta in setOf(
+        "/api/auth/login", "/api/auth/registro", "/api/auth/recuperacion/solicitar",
+        "/api/auth/recuperacion/confirmar"
+    )
+
+    private val retrofit by lazy {
         Retrofit.Builder().baseUrl(BASE_URL).client(cliente)
             .addConverterFactory(GsonConverterFactory.create())
-            .build().create(SiloApiService::class.java)
+            .build()
     }
+    val apiService: SiloApiService by lazy { retrofit.create(SiloApiService::class.java) }
+    val cuentas: CuentaApi by lazy { retrofit.create(CuentaApi::class.java) }
 }

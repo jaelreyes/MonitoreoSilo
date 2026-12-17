@@ -1,6 +1,5 @@
 package com.example.monitoreosilo.repository
 
-import android.util.Log
 import com.example.monitoreosilo.data.MovimientoDao
 import com.example.monitoreosilo.model.Movimiento
 import com.example.monitoreosilo.model.TipoMovimiento
@@ -9,7 +8,6 @@ import com.example.monitoreosilo.network.NuevoMovimientoRequest
 import com.example.monitoreosilo.network.SiloApiService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
-import org.json.JSONObject
 import java.io.IOException
 import java.time.LocalDateTime
 
@@ -37,13 +35,8 @@ class MovimientoRepository(
             val response = apiService.registrarMovimiento(request)
 
             if (!response.isSuccessful) {
-                throw IllegalStateException(
-                    mensajeServidor(
-                        cuerpo = response.errorBody()?.string(),
-                        defecto = "No se pudo guardar el movimiento " +
-                                "(${response.code()})"
-                    )
-                )
+                response.errorBody()?.close()
+                throw Rechazo("No se pudo guardar el movimiento (${response.code()})")
             }
         }
     }
@@ -56,17 +49,12 @@ class MovimientoRepository(
                 apiService.obtenerMovimientosPorSilo(idSilo)
 
             if (!response.isSuccessful) {
-                throw IllegalStateException(
-                    mensajeServidor(
-                        cuerpo = response.errorBody()?.string(),
-                        defecto = "No se pudo actualizar el historial " +
-                                "(${response.code()})"
-                    )
-                )
+                response.errorBody()?.close()
+                throw Rechazo("No se pudo actualizar el historial (${response.code()})")
             }
 
             val datos = response.body()
-                ?: throw IllegalStateException(
+                ?: throw Rechazo(
                     "El servidor no devolvió los movimientos"
                 )
 
@@ -79,19 +67,15 @@ class MovimientoRepository(
     }
 
     private fun MovimientoDto.aEntidad(): Movimiento {
-        require(
+        if (!(
             nivelAnterior == null ||
                     (nivelAnterior.isFinite() && nivelAnterior >= 0)
-        ) {
-            "El servidor devolvió un nivel anterior inválido."
-        }
+        )) throw Rechazo("El servidor devolvió un nivel anterior inválido.")
 
-        require(
+        if (!(
             nivelPosterior == null ||
                     (nivelPosterior.isFinite() && nivelPosterior >= 0)
-        ) {
-            "El servidor devolvió un nivel posterior inválido."
-        }
+        )) throw Rechazo("El servidor devolvió un nivel posterior inválido.")
 
         return Movimiento(
             id = id,
@@ -107,16 +91,7 @@ class MovimientoRepository(
         )
     }
 
-    private fun mensajeServidor(
-        cuerpo: String?,
-        defecto: String
-    ): String {
-        return runCatching {
-            JSONObject(cuerpo ?: "{}")
-                .optString("message")
-                .takeIf { it.isNotBlank() }
-        }.getOrNull() ?: defecto
-    }
+    private class Rechazo(mensaje: String) : IllegalStateException(mensaje)
 
     private suspend fun ejecutar(
         accion: suspend () -> Unit
@@ -134,12 +109,7 @@ class MovimientoRepository(
                 )
             )
         } catch (e: Exception) {
-            Log.e(
-                "HistorialMovimientos",
-                "Falló la operación de movimientos",
-                e
-            )
-            Result.failure(e)
+            Result.failure(if (e is Rechazo) e else IllegalStateException("No se pudo completar la operación de movimientos.", e))
         }
     }
 }

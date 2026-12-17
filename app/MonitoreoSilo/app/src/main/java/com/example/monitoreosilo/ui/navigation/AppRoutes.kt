@@ -2,6 +2,12 @@ package com.example.monitoreosilo.ui.navigation
 
 object AppRoutes {
     const val LOGIN = "login"
+    const val REGISTRO = "registro"
+    const val RECUPERACION = "recuperacion"
+    const val PERFIL = "perfil"
+    const val PENDIENTES = "solicitudes_pendientes"
+    const val USUARIOS = "usuarios"
+    const val RECUPERACIONES = "recuperaciones"
     const val HOME = "home"
     const val SILOS = "silos"
     const val SILO_DETALLE = "silo_detalle/{idSilo}"

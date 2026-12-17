@@ -131,6 +131,23 @@ class SesionViewModel(
     fun limpiarErrores() {
         _errorRut.value = null; _errorPassword.value = null; _errorLogin.value = null
     }
+    suspend fun actualizarPerfil(perfil: PerfilDto) {
+        val usuario = _usuarioActual.value ?: return
+        if (usuario.id != perfil.id) return
+        if (perfil.rol != usuario.rol || perfil.idGranja != usuario.idGranja || perfil.estado != EstadoCuenta.ACTIVA) {
+            finalizarSesionVencida()
+            return
+        }
+        val actualizado = usuario.copy(nombre = perfil.nombre)
+        usuarioDao.insertarUsuarios(listOf(actualizado))
+        _usuarioActual.compareAndSet(usuario, actualizado)
+    }
+
+    fun claveModificada() {
+        cerrarSesion()
+        _errorLogin.value = "Contraseña actualizada. Inicia sesión nuevamente."
+    }
+
     fun cerrarSesion() {
         loginJob?.cancel(); loginJob = null
         val token = CredencialApi.token()

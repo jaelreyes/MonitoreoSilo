@@ -1,6 +1,9 @@
 package com.example.monitoreosilo.ui.navigation
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -17,8 +20,6 @@ import androidx.compose.ui.res.vectorResource
 import com.example.monitoreosilo.R
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
@@ -75,7 +76,7 @@ fun AppNavigation(
 
 
     LaunchedEffect(mensajeAdmin, errorAdmin) {
-        val texto = mensajeAdmin ?: errorAdmin
+        val texto = mensajeAdmin ?: errorAdmin?.takeUnless { siloAdminViewModel.errorFormulario.value != null }
 
         if (texto != null) {
             mensajes.showSnackbar(
@@ -112,6 +113,18 @@ fun AppNavigation(
         return
     }
 
+    // El grafo administrativo no registra destinos operativos ni procesa enlaces de alertas.
+    val admin = usuarioActual?.takeIf { it.rol == RolUsuario.ADMINISTRADOR }
+    if (admin != null) {
+        LaunchedEffect(admin.id, idGranjaNotificacion, idSiloNotificacion) {
+            programadorAlertas.cancelar()
+            androidx.core.app.NotificationManagerCompat.from(context).cancelAll()
+            onNotificacionConsumida()
+        }
+        key(admin.id) { NavegacionAdmin(admin, factory, sesionViewModel) }
+        return
+    }
+
     var granjaElegida by rememberSaveable(usuarioActual?.id) {
         mutableStateOf<Long?>(null)
     }
@@ -145,7 +158,7 @@ fun AppNavigation(
     LaunchedEffect(usuarioActual?.id, idGranjaActiva) {
         val usuario = usuarioActual
 
-        if (usuario == null || idGranjaActiva <= 0L) {
+        if (usuario == null || !usuario.rol.operativo || idGranjaActiva <= 0L) {
             programadorAlertas.cancelar()
         } else {
             programadorAlertas.programar(
@@ -204,7 +217,7 @@ fun AppNavigation(
         if (
             usuarioActual == null &&
             currentRoute != null &&
-            currentRoute != AppRoutes.LOGIN
+            currentRoute !in setOf(AppRoutes.LOGIN, AppRoutes.REGISTRO, AppRoutes.RECUPERACION)
         ) {
             navController.navigate(AppRoutes.LOGIN) {
                 popUpTo(navController.graph.id) {
@@ -218,7 +231,7 @@ fun AppNavigation(
     val mostrarBarras =
         usuarioActual != null &&
                 currentRoute != null &&
-                currentRoute != AppRoutes.LOGIN
+                currentRoute != AppRoutes.LOGIN && currentRoute != AppRoutes.PERFIL
 
     val esDetalle =
         currentRoute == RUTA_NUEVO_MOVIMIENTO ||
@@ -263,6 +276,7 @@ fun AppNavigation(
                         HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
                         val opciones = buildList {
                             add(Triple(AppRoutes.HOME, "Inicio", Icons.Default.Home))
+                            add(Triple(AppRoutes.PERFIL, "Mi perfil", Icons.Default.PersonOutline))
                             if (puedeRegistrarMovimiento)
                                 add(Triple(RUTA_NUEVO_MOVIMIENTO, "Nuevo movimiento", Icons.Default.AddCircleOutline))
                             add(Triple(AppRoutes.SILOS, "Silos", iconoSilo))
@@ -442,11 +456,15 @@ fun AppNavigation(
                         NavHost(
                             navController = navController,
                             startDestination = AppRoutes.LOGIN,
+                            enterTransition = { fadeIn(tween(210)) },
+                            exitTransition = { fadeOut(tween(145)) },
                             modifier = Modifier.weight(1f).fillMaxWidth()
                         ) {
                             composable(AppRoutes.LOGIN) {
                                 LoginScreen(
                                     viewModel = sesionViewModel,
+                                    onRegistro = { navController.navigate(AppRoutes.REGISTRO) { launchSingleTop = true } },
+                                    onRecuperar = { navController.navigate(AppRoutes.RECUPERACION) { launchSingleTop = true } },
                                     onLoginExitoso = {
                                         navController.navigate(AppRoutes.HOME) {
                                             popUpTo(AppRoutes.LOGIN) {
@@ -458,6 +476,18 @@ fun AppNavigation(
                                 )
                             }
 
+                            composable(AppRoutes.REGISTRO) {
+                                RegistroScreen(viewModel(factory = factory)) { navController.popBackStack() }
+                            }
+                            composable(AppRoutes.RECUPERACION) {
+                                RecuperacionScreen(viewModel(factory = factory)) { navController.popBackStack() }
+                            }
+                            composable(AppRoutes.PERFIL) {
+                                if (usuarioActual != null) PerfilScreen(viewModel(factory = factory),
+                                    sesionViewModel::actualizarPerfil, sesionViewModel::claveModificada) {
+                                    navController.popBackStack()
+                                }
+                            }
                             composable(AppRoutes.HOME) {
                                 usuarioActual?.let { usuario ->
                                     HomeScreen(
@@ -526,43 +556,15 @@ fun AppNavigation(
                                 val guardandoSilo by siloAdminViewModel.cargando.collectAsStateWithLifecycle()
 
                                 if (mostrarFormularioCrearSilo && puedeAdministrarSilos && idGranjaActiva > 0L) {
-                                    FormularioCrearSilo(
-                                        idGranja = idGranjaActiva,
-                                        guardando = guardandoSilo,
-                                        onCancelar = { mostrarFormularioCrearSilo = false },
-                                        onGuardar = { codigo, alimento, capacidad, nivel ->
-                                            siloAdminViewModel.crearSilo(
-                                                idGranja = idGranjaActiva,
-                                                codigo = codigo,
-                                                tipoAlimento = alimento,
-                                                capacidadTotal = capacidad,
-                                                nivelActual = nivel
-                                            )
-                                            mostrarFormularioCrearSilo = false
-                                        }
-                                    )
+                                    FormularioSilo(siloAdminViewModel, idGranjaActiva) {
+                                        mostrarFormularioCrearSilo = false
+                                    }
                                 }
 
                                 if (siloEnEdicion != null && puedeAdministrarSilos) {
-                                    FormularioEditarSilo(
-                                        idSilo = siloEnEdicion.id,
-                                        codigoInicial = siloEnEdicion.codigo,
-                                        alimentoInicial = siloEnEdicion.tipoAlimento.orEmpty(),
-                                        capacidadInicial = siloEnEdicion.capacidadTotal,
-                                        nivelActual = siloEnEdicion.nivelActual,
-                                        guardando = guardandoSilo,
-                                        onCancelar = { idSiloEnEdicion = null },
-                                        onGuardar = { codigo, alimento, capacidad ->
-                                            siloAdminViewModel.actualizarSilo(
-                                                id = siloEnEdicion.id,
-                                                idGranja = siloEnEdicion.idGranja,
-                                                codigo = codigo,
-                                                tipoAlimento = alimento,
-                                                capacidadTotal = capacidad
-                                            )
-                                            idSiloEnEdicion = null
-                                        }
-                                    )
+                                    FormularioSilo(siloAdminViewModel, idGranjaActiva, siloEnEdicion) {
+                                        idSiloEnEdicion = null
+                                    }
                                 }
 
                                 if (usuarioActual != null) {
@@ -611,6 +613,7 @@ fun AppNavigation(
 
                                         onCrearSilo = {
                                             if (usuarioActual?.rol == RolUsuario.JEFATURA) {
+                                                siloAdminViewModel.limpiarMensajes()
                                                 mostrarFormularioCrearSilo = true
                                             }
                                         },
@@ -619,6 +622,7 @@ fun AppNavigation(
                                         onEditarSilo = { idSilo ->
                                             if (puedeAdministrarSilos && !guardandoSilo) {
                                                 mostrarFormularioCrearSilo = false
+                                                siloAdminViewModel.limpiarMensajes()
                                                 idSiloEnEdicion = idSilo
                                             }
                                         },
@@ -761,7 +765,7 @@ fun AppNavigation(
 
                                 if (usuarioActual != null) {
                                     AlertasScreen(
-                                        puedeMarcarLeida = usuarioActual?.rol != RolUsuario.JEFATURA,
+                                        puedeMarcarLeida = usuarioActual?.rol?.revisaAlertas == true,
                                         viewModel = alertaViewModel,
                                         idGranja = idGranjaActiva,
                                         puedeElegirGranja = puedeElegirGranja,
@@ -903,199 +907,4 @@ private fun DrawerConSesion(
     } else {
         content()
     }
-}
-
-@Composable
-private fun FormularioCrearSilo(
-    idGranja: Long,
-    guardando: Boolean,
-    onCancelar: () -> Unit,
-    onGuardar: (String, String, Double, Double) -> Unit
-) {
-    var codigo by rememberSaveable(idGranja) { mutableStateOf("") }
-    var alimento by rememberSaveable(idGranja) { mutableStateOf("") }
-    var capacidadTexto by rememberSaveable(idGranja) { mutableStateOf("") }
-    var nivelTexto by rememberSaveable(idGranja) { mutableStateOf("") }
-    var mostrarErrores by rememberSaveable(idGranja) { mutableStateOf(false) }
-
-    val capacidad = capacidadTexto.trim().replace(',', '.').toDoubleOrNull()
-    val nivel = nivelTexto.trim().replace(',', '.').toDoubleOrNull()
-    val codigoValido = codigo.trim().isNotEmpty()
-    val alimentoValido = alimento.trim().isNotEmpty()
-    val capacidadValida = capacidad != null && capacidad.isFinite() && capacidad > 0.0
-    val nivelValido = nivel != null && nivel.isFinite() && nivel >= 0.0 &&
-            capacidadValida && nivel <= capacidad!!
-    val formularioValido = codigoValido && alimentoValido && capacidadValida && nivelValido
-
-    AlertDialog(
-        onDismissRequest = { if (!guardando) onCancelar() },
-        title = { Text("Crear nuevo silo") },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text("Granja seleccionada: #$idGranja", style = MaterialTheme.typography.bodySmall)
-                OutlinedTextField(
-                    value = codigo,
-                    onValueChange = { codigo = it },
-                    label = { Text("Código del silo") },
-                    placeholder = { Text("Ej.: SILO-005") },
-                    singleLine = true,
-                    isError = mostrarErrores && !codigoValido,
-                    supportingText = if (mostrarErrores && !codigoValido) {
-                        { Text("Ingresa un código.") }
-                    } else null,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = alimento,
-                    onValueChange = { alimento = it },
-                    label = { Text("Tipo de alimento") },
-                    placeholder = { Text("Ej.: Maíz") },
-                    singleLine = true,
-                    isError = mostrarErrores && !alimentoValido,
-                    supportingText = if (mostrarErrores && !alimentoValido) {
-                        { Text("Ingresa el tipo de alimento.") }
-                    } else null,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = capacidadTexto,
-                    onValueChange = { capacidadTexto = it },
-                    label = { Text("Capacidad total (kg)") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    isError = mostrarErrores && !capacidadValida,
-                    supportingText = if (mostrarErrores && !capacidadValida) {
-                        { Text("Debe ser un número mayor que cero.") }
-                    } else null,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = nivelTexto,
-                    onValueChange = { nivelTexto = it },
-                    label = { Text("Nivel actual (kg)") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    isError = mostrarErrores && !nivelValido,
-                    supportingText = if (mostrarErrores && !nivelValido) {
-                        { Text("Debe estar entre 0 y la capacidad total.") }
-                    } else null,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = !guardando,
-                onClick = {
-                    mostrarErrores = true
-                    if (formularioValido) {
-                        onGuardar(codigo.trim(), alimento.trim(), capacidad!!, nivel!!)
-                    }
-                }
-            ) { Text("Guardar") }
-        },
-        dismissButton = {
-            TextButton(enabled = !guardando, onClick = onCancelar) {
-                Text("Cancelar")
-            }
-        }
-    )
-}
-
-
-@Composable
-private fun FormularioEditarSilo(
-    idSilo: Long,
-    codigoInicial: String,
-    alimentoInicial: String,
-    capacidadInicial: Double,
-    nivelActual: Double,
-    guardando: Boolean,
-    onCancelar: () -> Unit,
-    onGuardar: (String, String, Double) -> Unit
-) {
-    var codigo by rememberSaveable(idSilo) { mutableStateOf(codigoInicial) }
-    var alimento by rememberSaveable(idSilo) { mutableStateOf(alimentoInicial) }
-    var capacidadTexto by rememberSaveable(idSilo) {
-        mutableStateOf(capacidadInicial.toString())
-    }
-    var mostrarErrores by rememberSaveable(idSilo) { mutableStateOf(false) }
-
-    val capacidad = capacidadTexto.trim().replace(',', '.').toDoubleOrNull()
-    val codigoValido = codigo.isNotBlank()
-    val alimentoValido = alimento.isNotBlank()
-    val capacidadValida = capacidad != null && capacidad.isFinite() &&
-            capacidad > 0.0 && capacidad >= nivelActual
-    val formularioValido = codigoValido && alimentoValido && capacidadValida
-
-    AlertDialog(
-        onDismissRequest = { if (!guardando) onCancelar() },
-        title = { Text("Editar silo") },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text("Silo #$idSilo", style = MaterialTheme.typography.bodySmall)
-                OutlinedTextField(
-                    value = codigo,
-                    onValueChange = { codigo = it },
-                    label = { Text("Código del silo") },
-                    singleLine = true,
-                    isError = mostrarErrores && !codigoValido,
-                    supportingText = if (mostrarErrores && !codigoValido) {
-                        { Text("Ingresa un código.") }
-                    } else null,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = alimento,
-                    onValueChange = { alimento = it },
-                    label = { Text("Tipo de alimento") },
-                    singleLine = true,
-                    isError = mostrarErrores && !alimentoValido,
-                    supportingText = if (mostrarErrores && !alimentoValido) {
-                        { Text("Ingresa el tipo de alimento.") }
-                    } else null,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = capacidadTexto,
-                    onValueChange = { capacidadTexto = it },
-                    label = { Text("Capacidad total (kg)") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    isError = mostrarErrores && !capacidadValida,
-                    supportingText = if (mostrarErrores && !capacidadValida) {
-                        { Text("La capacidad debe ser mayor que cero y no menor al nivel actual.") }
-                    } else null,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Text(
-                    "Nivel actual: $nivelActual kg (se modifica mediante movimientos)",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = !guardando,
-                onClick = {
-                    mostrarErrores = true
-                    if (formularioValido) {
-                        onGuardar(codigo.trim(), alimento.trim(), capacidad!!)
-                    }
-                }
-            ) { Text("Guardar cambios") }
-        },
-        dismissButton = {
-            TextButton(enabled = !guardando, onClick = onCancelar) {
-                Text("Cancelar")
-            }
-        }
-    )
 }

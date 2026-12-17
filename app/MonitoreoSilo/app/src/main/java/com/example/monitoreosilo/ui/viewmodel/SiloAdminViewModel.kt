@@ -24,6 +24,9 @@ class SiloAdminViewModel(
     private val _error = MutableStateFlow<String?>(null)
     val error = _error.asStateFlow()
 
+    private val _errorFormulario = MutableStateFlow<String?>(null)
+    val errorFormulario = _errorFormulario.asStateFlow()
+
     fun crearSilo(
         idGranja: Long,
         codigo: String,
@@ -31,10 +34,9 @@ class SiloAdminViewModel(
         capacidadTotal: Double,
         nivelActual: Double
     ) {
-        if (_cargando.value) return
-
+        if (!_cargando.compareAndSet(false, true)) return
+        _errorFormulario.value = null
         viewModelScope.launch {
-            _cargando.value = true
             _error.value = null
             _mensaje.value = null
 
@@ -59,8 +61,9 @@ class SiloAdminViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _error.value = e.message ?: "Error al crear el silo."
+                _error.value = "No se pudo crear el silo. Revisa tu conexión."
             } finally {
+                _errorFormulario.value = _error.value
                 _cargando.value = false
             }
         }
@@ -73,10 +76,9 @@ class SiloAdminViewModel(
         tipoAlimento: String,
         capacidadTotal: Double
     ) {
-        if (_cargando.value) return
-
+        if (!_cargando.compareAndSet(false, true)) return
+        _errorFormulario.value = null
         viewModelScope.launch {
-            _cargando.value = true
             _error.value = null
             _mensaje.value = null
 
@@ -103,18 +105,18 @@ class SiloAdminViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _error.value = e.message ?: "Error al actualizar el silo."
+                _error.value = "No se pudo actualizar el silo. Revisa tu conexión."
             } finally {
+                _errorFormulario.value = _error.value
                 _cargando.value = false
             }
         }
     }
 
     fun eliminarSilo(id: Long) {
-        if (_cargando.value) return
-
+        if (!_cargando.compareAndSet(false, true)) return
+        _errorFormulario.value = null
         viewModelScope.launch {
-            _cargando.value = true
             _error.value = null
             _mensaje.value = null
 
@@ -131,7 +133,7 @@ class SiloAdminViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _error.value = e.message ?: "Error al eliminar el silo."
+                _error.value = "No se pudo eliminar el silo. Revisa tu conexión."
             } finally {
                 _cargando.value = false
             }
@@ -139,6 +141,7 @@ class SiloAdminViewModel(
     }
 
     fun limpiarMensajes() {
+        _errorFormulario.value = null
         _mensaje.value = null
         _error.value = null
     }

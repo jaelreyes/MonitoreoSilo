@@ -78,7 +78,10 @@ class SiloRepository(
                 )
             }
 
-            siloDao.insertarSilos(silos)
+            if (response.code() != 200) return Result.failure(
+                IllegalStateException("El listado de silos está incompleto. Se mantienen los datos guardados.")
+            )
+            siloDao.reconciliar(idGranja, silos)
 
             Result.success(Unit)
 
@@ -104,6 +107,17 @@ class SiloRepository(
     }
 
 
+    // El POST/PUT ya fue confirmado. Un fallo de lectura posterior no debe provocar otra escritura.
+    private suspend fun trasEscritura(granja: Long): Result<Unit> {
+        sincronizarSilosPorGranja(granja)
+        return Result.success(Unit)
+    }
+
+    private fun falloEscritura(e: Exception): Result<Unit> = Result.failure(
+        IllegalStateException(if (e is IOException) "No se pudo conectar con el servidor."
+            else "No se pudo confirmar la operación. Actualiza la lista antes de reintentar.", e)
+    )
+
     // Crear un silo (JEFATURA)
     suspend fun crearSilo(
         datos: com.example.monitoreosilo.network.NuevoSiloRequest
@@ -112,7 +126,7 @@ class SiloRepository(
             val response = apiService.crearSilo(datos)
 
             if (response.isSuccessful) {
-                sincronizarSilosPorGranja(datos.idGranja)
+                trasEscritura(datos.idGranja)
             } else {
                 Result.failure(
                     IllegalStateException(
@@ -123,7 +137,7 @@ class SiloRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Result.failure(e)
+            falloEscritura(e)
         }
     }
 
@@ -137,7 +151,7 @@ class SiloRepository(
             val response = apiService.actualizarSilo(id, datos)
 
             if (response.isSuccessful) {
-                sincronizarSilosPorGranja(idGranja)
+                trasEscritura(idGranja)
             } else {
                 Result.failure(
                     IllegalStateException(
@@ -148,7 +162,7 @@ class SiloRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Result.failure(e)
+            falloEscritura(e)
         }
     }
 
@@ -195,7 +209,7 @@ class SiloRepository(
         } catch (e: Exception) {
             Result.failure(
                 IllegalStateException(
-                    "Ocurrió un problema al eliminar el silo: ${e.message}",
+                    "No se pudo confirmar la eliminación. Actualiza la lista.",
                     e
                 )
             )
